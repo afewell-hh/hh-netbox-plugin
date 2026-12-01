@@ -805,6 +805,30 @@ For API access to DIET features, see:
 
 ---
 
+### Physical link quantities in BOM exports
+
+`export_plan_bom PLAN_ID --format json --output bom.json` adds a `links` section
+beside the existing `base_devices` and module `bom` sections. Link groups retain
+original Cable IDs and quantities by fabric, link class and declared endpoint
+media/connectors. A shared twin-port optic remains one module; its two connected
+lanes are two physical links. Media is taken from installed optic declarations,
+not a logical interface's generic form factor. These are declared modeling
+quantities, without procurement SKUs, fiber lengths or hardware certification.
+
+Use `--format links-csv --output links.csv` for one row per cable. Existing module
+CSV and per-device CSV formats are unchanged. Missing optics, unsupported breakout
+connector layouts, conflicting endpoint media, or unknown fabric membership remain
+`unclassified`; their `additional_assembly_quantity` is unknown (JSON null or blank
+CSV). They are still included in link counts. Compatible DAC/ACC/AOC assemblies
+already represented by retained module rows have additional quantity zero and list
+the module IDs; assemblies absent from the module BOM have additional quantity one.
+For declared fiber links, additional assembly quantity one means one fiber patch
+connection per Cable, separate from its endpoint optics. Link inventory quantities
+and additional assembly quantities are separate totals. Medium-only AOC declarations
+that leave multiple modules counted under existing suppression rules stay
+unclassified; the export does not rewrite those rules or catalog metadata.
+Exports do not backfill blank Cable types or change inventory.
+
 **Document Version:** DIET-011 (December 2024)
 **Plugin Version:** 0.2.0
 **NetBox Version:** 4.0+
