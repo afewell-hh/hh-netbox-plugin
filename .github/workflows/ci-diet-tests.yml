@@ -60,6 +60,13 @@ jobs:
           }
           EOF
 
+      - name: Install hhfab (runner)
+        run: |
+          # Reuse the full DIET workflow's native validation toolchain.
+          curl -fsSL https://i.hhdev.io/oras | bash
+          curl -fsSL https://i.hhdev.io/hhfab | bash
+          echo "$HOME/.hedgehog/bin" >> "$GITHUB_PATH"
+
       - name: Start NetBox and prove entrypoint migration completion
         run: |
           set -o pipefail
@@ -89,6 +96,14 @@ jobs:
             'python manage.py showmigrations --plan && python manage.py migrate --check' \
             | tee migration-state.txt
 
+      - name: Copy hhfab into NetBox container
+        run: |
+          cd netbox-docker
+          HHFAB_PATH=$(which hhfab)
+          CONTAINER=$(docker compose ps -q netbox)
+          docker cp "$HHFAB_PATH" "${CONTAINER}:/usr/local/bin/hhfab"
+          docker compose exec -T netbox hhfab --version
+
       - name: Run DIET calculation and generation regression tier
         run: |
           set -o pipefail
@@ -99,6 +114,10 @@ jobs:
             netbox_hedgehog.tests.test_topology_planning.test_topology_calculations.BreakoutAwareSpineSizingIntegrationTestCase \
             netbox_hedgehog.tests.test_topology_planning.test_spine_sizing_wiring_integration \
             netbox_hedgehog.tests.test_topology_planning.test_server_driven_wiring_integration \
+            netbox_hedgehog.tests.test_topology_planning.test_fabric_connections \
+            netbox_hedgehog.tests.test_topology_planning.test_hhfab_context_unit \
+            netbox_hedgehog.tests.test_topology_planning.test_hhfab_validation.ExplicitFabricCommandHandoffTestCase \
+            netbox_hedgehog.tests.test_topology_planning.test_hhfab_validation.ExplicitFabricNativePlanTestCase \
             netbox_hedgehog.tests.test_topology_planning.test_generation_capacity_preflight \
             netbox_hedgehog.tests.test_topology_planning.test_xoc_full_mesh_wiring \
             netbox_hedgehog.tests.test_topology_planning.test_zone_targeted_generator \

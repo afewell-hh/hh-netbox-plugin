@@ -11,11 +11,12 @@ from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 
-from dcim.models import DeviceType, Manufacturer, Device, Interface, Cable, CableTermination
+from dcim.models import DeviceType, Manufacturer, Device, Interface, Cable, CableTermination, Module, ModuleBay
 from extras.models import Tag
 
 from netbox_hedgehog.models.topology_planning import (
     TopologyPlan,
+    GenerationState,
     PlanServerClass,
     PlanSwitchClass,
     PlanServerConnection,
@@ -25,6 +26,7 @@ from netbox_hedgehog.models.topology_planning import (
 )
 from netbox_hedgehog.choices import (
     TopologyPlanStatusChoices,
+    TopologyModeChoices,
     ServerClassCategoryChoices,
     FabricTypeChoices,
     HedgehogRoleChoices,
@@ -270,7 +272,7 @@ class FabricConnectionGenerationTestCase(TestCase):
         # 2 leaves × 2 uplinks each = 4 leaf↔spine cables
         self.assertEqual(self._count_fabric_cables(plan), 4)
 
-    def test_fabric_cable_distribution_respects_spine_order(self):
+    def _create_three_spine_distribution_plan(self):
         plan = self._create_plan('Fabric Distribution')
         server_class = self._create_server_class(plan)
 
@@ -293,7 +295,7 @@ class FabricConnectionGenerationTestCase(TestCase):
             leaf_class,
             zone_name='spine-uplinks',
             zone_type=PortZoneTypeChoices.UPLINK,
-            port_spec='3-6',
+            port_spec='3-8',
             breakout_option=self.breakout_1x800,
             priority=10,
         )
@@ -306,14 +308,58 @@ class FabricConnectionGenerationTestCase(TestCase):
             priority=10,
         )
 
+        # This is the explicit Clos branch covered by equal-spine admission.
+        for switch_class in (leaf_class, spine_class):
+            switch_class.topology_mode = TopologyModeChoices.SPINE_LEAF
+            switch_class.save(update_fields=['topology_mode'])
+        return plan, leaf_class
+
+    def test_fabric_cable_distribution_respects_spine_order(self):
+        plan, _ = self._create_three_spine_distribution_plan()
         url = reverse('plugins:netbox_hedgehog:topologyplan_generate', args=[plan.pk])
         response = self.client.post(url, follow=True)
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._fabric_cables_per_spine(plan), {
+            'fe-spine-01': 2, 'fe-spine-02': 2, 'fe-spine-03': 2,
+        })
+        pairs = set()
+        for cable in Cable.objects.filter(custom_field_data__hedgehog_plan_id=str(plan.pk)):
+            interfaces = self._interfaces_for_cable(cable)
+            if len(interfaces) == 2 and {i.device.role.slug for i in interfaces} == {'leaf', 'spine'}:
+                leaf = next(i for i in interfaces if i.device.role.slug == 'leaf')
+                spine = next(i for i in interfaces if i.device.role.slug == 'spine')
+                pairs.add((leaf.device.name, leaf.name, spine.device.name, spine.name))
+        self.assertEqual(pairs, {
+            ('fe-leaf-01', 'E1/3', 'fe-spine-01', 'E1/1'),
+            ('fe-leaf-01', 'E1/4', 'fe-spine-01', 'E1/2'),
+            ('fe-leaf-01', 'E1/5', 'fe-spine-02', 'E1/1'),
+            ('fe-leaf-01', 'E1/6', 'fe-spine-02', 'E1/2'),
+            ('fe-leaf-01', 'E1/7', 'fe-spine-03', 'E1/1'),
+            ('fe-leaf-01', 'E1/8', 'fe-spine-03', 'E1/2'),
+        })
 
-        counts = self._fabric_cables_per_spine(plan)
-        self.assertEqual(counts.get('fe-spine-01'), 2)
-        self.assertEqual(counts.get('fe-spine-02'), 1)
-        self.assertEqual(counts.get('fe-spine-03'), 1)
+    def test_unequal_spine_generate_post_preserves_existing_inventory(self):
+        plan, leaf_class = self._create_three_spine_distribution_plan()
+        url = reverse('plugins:netbox_hedgehog:topologyplan_generate', args=[plan.pk])
+        response = self.client.post(url, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._fabric_cables_per_spine(plan), {
+            'fe-spine-01': 2, 'fe-spine-02': 2, 'fe-spine-03': 2,
+        })
+
+        # Revisit the old four-uplink/three-spine case as an invalid regeneration.
+        zone = leaf_class.port_zones.get(zone_name='spine-uplinks')
+        zone.port_spec = '3-6'
+        zone.save(update_fields=['port_spec'])
+        models = (Device, Interface, Cable, CableTermination, Module, ModuleBay, GenerationState)
+        before = {model: list(model.objects.order_by('pk').values()) for model in models}
+        response = self.client.post(url, follow=True)
+        self.assertEqual(response.redirect_chain, [(url, 302)])
+        self.assertContains(response, 'Generation failed')
+        self.assertContains(response, 'equal-spine distribution infeasible')
+        self.assertContains(response, '4 logical uplinks per switch, not divisible by spine count 3')
+        for model in models:
+            self.assertEqual(list(model.objects.order_by('pk').values()), before[model], model.__name__)
 
     def test_fabric_breakout_interfaces_created(self):
         plan = self._create_plan('Fabric Breakout')

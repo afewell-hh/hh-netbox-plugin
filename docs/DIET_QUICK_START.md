@@ -417,8 +417,9 @@ When generating devices, HNP automatically creates fabric connections between
 leaf and spine switches.
 
 **Topology:**
-- Full-mesh within each fabric (frontend, backend, OOB)
-- Each leaf connects to every spine in its fabric
+- In a declared Clos fabric, each participating leaf connects to every spine in its
+  common spine domain. Management fabrics also need a declared topology family;
+  their frontend/backend/OOB label does not select one.
 - Example: 4 leaves × 2 spines × 16 uplinks per spine = 128 fabric cables
 
 **Port Allocation:**
@@ -427,14 +428,57 @@ leaf and spine switches.
 - Breakout interfaces created automatically when needed (e.g., `E1/1/1`, `E1/1/2`)
 
 **Link Distribution:**
-- Total uplinks per leaf divided evenly across spines
-- Formula: `base = total_uplinks // spine_count`, remainder distributed to first spines
-- Example: 32 uplinks, 3 spines → 11, 11, 10 links
+- Clos intent requires the same link count and equivalent per-link capacity profile
+  from each leaf to every spine in its common spine domain; different leaf classes
+  may have different per-spine profiles.
+- The implemented pre-write admission check applies to managed fabrics whose switch
+  classes all have `topology_mode=SPINE_LEAF`, with one active spine class, at least two
+  spines, and declared spine FABRIC zones. It excludes peer-zone-targeted fabrics.
+- For each participating server/border leaf class, declared logical uplinks must be
+  positive and exactly divisible by the spine count. Each spine must also have enough
+  declared FABRIC capacity for the combined demand from participating leaf classes.
+- Example: 6 uplinks, 3 spines → 2, 2, 2 links. Four uplinks across three spines are
+  rejected before generated inventory is changed; HNP does not silently use 2, 1, 1.
+- Mesh/mixed-mode fabrics, multiple active spine classes, fewer than two spines, and
+  peer-zone targeting retain their existing behavior outside this admission check.
+  Inactive classes and leaves explicitly declaring zero uplinks do not contribute demand.
+  Those branches can still distribute a remainder unevenly; they do not establish
+  Clos conformance or qualification of those cases.
+- This check verifies logical link counts and declared capacity, not equivalent
+  per-link speed/media profiles or physical compatibility. The topology field can
+  also contain a model default; this check does not prove that the family was
+  explicitly selected. These remain conformance gaps against the accepted contract.
 
 **Validation:**
 - Generation requires UPLINK zones on leaf switches
 - Generation requires FABRIC zones on spine switches
 - Missing zones will produce validation errors
+
+### Native Wiring Validation
+
+For current hhfab, switches referencing `default` need a `Fabric/default`
+definition in the validation inputs. Supply the target Fabric definitions explicitly:
+
+```bash
+python manage.py validate_wiring_yaml <plan_id> --fabric-config /path/to/fabric.yaml --verbosity=2
+```
+
+Run this inside the NetBox container, following the contributor guide. The supplied
+UTF-8 file must contain only `wiring.githedgehog.com/v1beta1` `Fabric` objects;
+it is **not** the Fabricator `fab.yaml` file. Use the intended fabric/domain names,
+ASN ranges and other settings. HNP does not choose those values or rename references.
+Empty separator documents are allowed; empty, malformed or other-kind input is an error.
+
+Validation writes the generated wiring and supplied Fabric definitions unchanged to
+separate files after initializing hhfab. Neither input is rendered as a template.
+Verbose output identifies both inputs by SHA256. Without `--fabric-config`, HNP adds
+no context: missing Fabric references remain native validation failures. Native errors
+are reported as native diagnostics; input parsing errors do not echo the file contents.
+
+This validates the combined wiring and explicit Fabric input in the helper's existing
+`hhfab init --dev` workspace. It does not qualify deployment settings, hardware or a
+standalone wiring fragment for installation. Missing hhfab still produces the existing
+explicit skipped-validation warning; that is not a validation pass.
 
 ### Regeneration and Updates
 
