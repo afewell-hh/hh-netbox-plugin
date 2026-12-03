@@ -14,6 +14,9 @@ from typing import Dict, Any, List
 from collections import defaultdict
 
 _LOW_SPEED_THRESHOLD_GBPS = 100
+# Native wiring metadata and referenced object names reserve one label character.
+# Fabric v0.51.4 api/meta/validation.go: MaxNameLength = 62.
+_MAX_CRD_NAME_LENGTH = 62
 _PORT_CAPABILITY_CACHE: Dict[str, Dict[str, Dict[str, Any]]] = {}
 from django.core.exceptions import ValidationError
 from dcim.models import Cable, Interface, Device
@@ -359,8 +362,7 @@ class YAMLGenerator:
         server_part = self._sanitize_name(f"{server_device.name}-{server_iface.name}")
         switch_part = self._sanitize_name(switch_device.name)
         crd_name = f"{server_part}--unbundled--{switch_part}"
-        if len(crd_name) > 63:
-            crd_name = crd_name[:63].rstrip('-')
+        crd_name = self._bounded_crd_name(crd_name)
 
         return {
             'apiVersion': 'wiring.githedgehog.com/v1beta1',
@@ -807,6 +809,14 @@ class YAMLGenerator:
         # Everything else (surrogate↔surrogate, server↔surrogate, server↔server, excluded) — silent skip
         return 'excluded'
 
+    def _bounded_crd_name(self, name: str) -> str:
+        """Bound a normalized identifier without discarding distinct long tails."""
+        if len(name) <= _MAX_CRD_NAME_LENGTH:
+            return name
+        suffix = hashlib.sha256(name.encode('utf-8')).hexdigest()[:16]
+        prefix_length = _MAX_CRD_NAME_LENGTH - len(suffix) - 1
+        return f"{name[:prefix_length].rstrip('-')}-{suffix}"
+
     def _sanitize_name(self, name: str) -> str:
         """
         Sanitize a name to be DNS-label safe.
@@ -815,7 +825,7 @@ class YAMLGenerator:
         - Be lowercase
         - Contain only alphanumeric characters and hyphens
         - Start and end with alphanumeric characters
-        - Be at most 63 characters long
+        - Fit hhfab's stricter 62-character object/reference limit
 
         Args:
             name: Name to sanitize
@@ -835,11 +845,7 @@ class YAMLGenerator:
         # Remove leading/trailing hyphens
         sanitized = sanitized.strip('-')
 
-        # Truncate to 63 characters
-        if len(sanitized) > 63:
-            sanitized = sanitized[:63].rstrip('-')
-
-        return sanitized
+        return self._bounded_crd_name(sanitized)
 
     def _device_crd_name(self, device: Device) -> str:
         """Return the CRD name for a device from the pre-populated map, or fall back to sanitized name."""
@@ -859,7 +865,7 @@ class YAMLGenerator:
             existing_names: Set of already-used CRD names (mutated by this method)
 
         Returns:
-            Unique DNS-1123 label (max 63 chars)
+            Unique DNS-1123 label (max 62 chars)
 
         Example:
             Device(name="Server_01", pk=123) → "server-01"
@@ -876,10 +882,10 @@ class YAMLGenerator:
         suffix = str(device.pk)
         unique_name = f"{sanitized}-{suffix}"
 
-        # Truncate if needed (max 63 chars for DNS label)
-        if len(unique_name) > 63:
+        # Keep the existing collision suffix within the native metadata bound.
+        if len(unique_name) > _MAX_CRD_NAME_LENGTH:
             # Keep suffix intact, truncate base
-            max_base = 63 - len(suffix) - 1  # -1 for hyphen
+            max_base = _MAX_CRD_NAME_LENGTH - len(suffix) - 1
             unique_name = f"{sanitized[:max_base]}-{suffix}"
 
         existing_names.add(unique_name)

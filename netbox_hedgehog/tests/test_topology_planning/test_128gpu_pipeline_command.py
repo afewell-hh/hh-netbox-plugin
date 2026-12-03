@@ -44,6 +44,7 @@ Three test classes:
 import os
 import hashlib
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import unittest
 from io import StringIO
@@ -53,7 +54,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 
-from dcim.models import DeviceRole, DeviceType, InterfaceTemplate, Manufacturer, Site
+from dcim.models import Device, DeviceRole, DeviceType, InterfaceTemplate, Manufacturer, Site
 
 from netbox_hedgehog.choices import (
     AllocationStrategyChoices,
@@ -616,3 +617,90 @@ class PipelineExplicitContextHandoffTestCase(_PipelineBase):
             for call in validate.call_args_list:
                 self.assertEqual(call.kwargs['fabric_yaml'].encode('utf-8'), context)
             self.assertIn(hashlib.sha256(context).hexdigest(), out.getvalue())
+
+
+class NativeExportNameUnitTestCase(unittest.TestCase):
+    """Name-format invariants; no ORM, native execution or topology claim."""
+
+    def setUp(self):
+        from netbox_hedgehog.services.yaml_generator import YAMLGenerator
+        self.generator = object.__new__(YAMLGenerator)
+        self.generator._device_crd_names = {}
+
+    def test_62_boundary_and_stable_short_names(self):
+        self.assertEqual(self.generator._sanitize_name('Existing_Name'), 'existing-name')
+        self.assertEqual(self.generator._sanitize_name('a' * 62), 'a' * 62)
+        name = self.generator._sanitize_name('a' * 63)
+        self.assertLessEqual(len(name), 62)
+        self.assertRegex(name, r'^[a-z0-9][a-z0-9-]*[a-z0-9]$')
+        self.assertEqual(name, self.generator._sanitize_name('a' * 63))
+
+    def test_long_common_prefixes_remain_distinct(self):
+        prefix = 'long-device-prefix-' * 8
+        left = self.generator._sanitize_name(prefix + 'left')
+        right = self.generator._sanitize_name(prefix + 'right')
+        self.assertNotEqual(left, right)
+        self.assertLessEqual(len(left), 62)
+        self.assertLessEqual(len(right), 62)
+
+    def test_composed_unbundled_names_keep_endpoint_references(self):
+        def connection(server_name, switch_name, interface):
+            return self.generator._create_unbundled_crd({
+                'server_device': SimpleNamespace(pk=1, name=server_name),
+                'server_iface': SimpleNamespace(name=interface),
+                'switch_device': SimpleNamespace(pk=2, name=switch_name),
+                'switch_iface': SimpleNamespace(name='E1/1/2'),
+            })
+        short = connection('server-01', 'leaf-01', 'p0')
+        self.assertEqual(short['metadata']['name'], 'server-01-p0--unbundled--leaf-01')
+        first = connection('gpu-with-backend-001', 'be-rail-leaf-01', 'be-rail-0-port0')
+        second = connection('gpu-with-backend-001', 'be-rail-leaf-02', 'be-rail-0-port0')
+        self.assertLessEqual(len(first['metadata']['name']), 62)
+        self.assertNotEqual(first['metadata']['name'], second['metadata']['name'])
+        self.assertEqual(first['spec']['unbundled']['link'], {
+            'server': {'port': 'gpu-with-backend-001/be-rail-0-port0'},
+            'switch': {'port': 'be-rail-leaf-01/E1/1/2'},
+        })
+
+    def test_device_collision_suffix_stays_within_native_bound(self):
+        names = set()
+        left = self.generator._generate_unique_crd_name(SimpleNamespace(pk=1, name='a' * 62), names)
+        right = self.generator._generate_unique_crd_name(SimpleNamespace(pk=2, name='A' * 62), names)
+        self.assertNotEqual(left, right)
+        self.assertLessEqual(len(left), 62)
+        self.assertLessEqual(len(right), 62)
+        self.generator._device_crd_names = {1: left, 2: right}
+        self.assertEqual(self.generator._device_crd_name(SimpleNamespace(pk=1, name='ignored')), left)
+        self.assertEqual(self.generator._device_crd_name(SimpleNamespace(pk=2, name='ignored')), right)
+
+
+class NativeExportNameBoundaryTestCase(_PipelineBase):
+    @unittest.skipUnless(hhfab.is_hhfab_available(), 'hhfab not installed')
+    def test_long_device_names_export_with_resolved_ports_and_native_acceptance(self):
+        import yaml
+        from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
+        devices = Device.objects.filter(custom_field_data__hedgehog_plan_id=str(self.plan.pk))
+        server = devices.get(role__slug='server')
+        switch = devices.get(role__slug='leaf')
+        server.name = 'srv-' + 'a' * 59
+        switch.name = 'leaf-' + 'b' * 58
+        for device in (server, switch):
+            device.save(update_fields=['name'])
+        original = {server.pk: server.name, switch.pk: switch.name}
+        content = generate_yaml_for_plan(self.plan)
+        documents = [d for d in yaml.safe_load_all(content) if isinstance(d, dict)]
+        servers = {d['metadata']['name'] for d in documents if d.get('kind') == 'Server'}
+        switches = {d['metadata']['name'] for d in documents if d.get('kind') == 'Switch'}
+        connections = [d for d in documents if d.get('kind') == 'Connection']
+        self.assertEqual(len(connections), 2)
+        for document in documents:
+            self.assertLessEqual(len(document['metadata']['name']), 62)
+        for connection in connections:
+            link = connection['spec']['unbundled']['link']
+            self.assertIn(link['server']['port'].split('/', 1)[0], servers)
+            self.assertIn(link['switch']['port'].split('/', 1)[0], switches)
+        success, stdout, stderr = hhfab.validate_yaml(
+            content, fabric_yaml=CI_FABRIC_PATH.read_bytes().decode('utf-8'),
+        )
+        self.assertTrue(success, stdout + stderr)
+        self.assertEqual(dict(Device.objects.filter(pk__in=original).values_list('pk', 'name')), original)

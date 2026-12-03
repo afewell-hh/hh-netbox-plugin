@@ -471,6 +471,9 @@ Empty separator documents are allowed; empty, malformed or other-kind input is a
 
 Validation writes the generated wiring and supplied Fabric definitions unchanged to
 separate files after initializing hhfab. Neither input is rendered as a template.
+The exporter name formatter uses hhfab's 62-character limit with deterministic
+hash suffixes for overlong identifiers. Original NetBox device names are preserved;
+exported device identifiers and port references use the same mapping.
 Verbose output identifies both inputs by SHA256. Without `--fabric-config`, HNP adds
 no context: missing Fabric references remain native validation failures. Native errors
 are reported as native diagnostics; input parsing errors do not echo the file contents.
