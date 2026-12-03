@@ -118,6 +118,7 @@ jobs:
             netbox_hedgehog.tests.test_topology_planning.test_hhfab_context_unit \
             netbox_hedgehog.tests.test_topology_planning.test_hhfab_validation.ExplicitFabricCommandHandoffTestCase \
             netbox_hedgehog.tests.test_topology_planning.test_hhfab_validation.ExplicitFabricNativePlanTestCase \
+            netbox_hedgehog.tests.test_topology_planning.test_128gpu_pipeline_command \
             netbox_hedgehog.tests.test_topology_planning.test_generation_capacity_preflight \
             netbox_hedgehog.tests.test_topology_planning.test_xoc_full_mesh_wiring \
             netbox_hedgehog.tests.test_topology_planning.test_zone_targeted_generator \
@@ -555,10 +556,42 @@ jobs:
 
           # validate_wiring_yaml: generates YAML and runs hhfab validate (DIET-228 gate).
           # Exits non-zero if hhfab reports any validation errors.
+          set -o pipefail
+          FABRIC_CONFIG=/opt/netbox/netbox/netbox_hedgehog/tests/fixtures/hhfab/ci-fabric.yaml
           docker compose exec -T netbox python manage.py validate_wiring_yaml "$PLAN_ID" \
-            --verbosity=2
-
+            --fabric-config "$FABRIC_CONFIG" --verbosity=2
+          docker compose exec -T netbox python manage.py validate_case_128gpu_pipeline \
+            --skip-setup --output-dir /tmp/128gpu-native \
+            --fabric-config "$FABRIC_CONFIG" 2>&1 | tee native-pipeline.log
+          if grep -Fq 'SKIPPED' native-pipeline.log; then
+            echo "Native validation was skipped" >&2
+            exit 1
+          fi
+          grep -Fq '[PASS] Pipeline complete' native-pipeline.log
           echo "[OK] hhfab validation gate passed"
+
+      - name: Preserve explicit native test inputs and exports
+        if: always()
+        run: |
+          cd netbox-docker
+          mkdir -p 128gpu-native
+          cp ../hh-netbox-plugin/netbox_hedgehog/tests/fixtures/hhfab/ci-fabric.yaml 128gpu-native/ci-fabric.yaml
+          if [ -f native-pipeline.log ]; then
+            cp native-pipeline.log 128gpu-native/pipeline.log
+          fi
+          docker compose cp netbox:/tmp/128gpu-wiring.yaml ./128gpu-native/128gpu-gate-full.yaml
+          if docker compose exec -T netbox test -d /tmp/128gpu-native; then
+            docker compose cp netbox:/tmp/128gpu-native/. ./128gpu-native/
+          fi
+
+      - name: Upload explicit native test inputs and exports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fresh-128gpu-native-inputs
+          path: netbox-docker/128gpu-native
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload NetBox migration diagnostics
         if: always()

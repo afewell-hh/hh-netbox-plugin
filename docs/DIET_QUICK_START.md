@@ -480,6 +480,20 @@ This validates the combined wiring and explicit Fabric input in the helper's exi
 standalone wiring fragment for installation. Missing hhfab still produces the existing
 explicit skipped-validation warning; that is not a validation pass.
 
+The 128-GPU pipeline accepts the same input for the full export and every split
+artifact. To validate an already generated demonstration plan:
+
+```bash
+python manage.py validate_case_128gpu_pipeline --skip-setup --fabric-config /path/to/fabric.yaml --output-dir /tmp/128gpu-exports
+```
+
+It reports the context hash and each artifact hash. Without `--skip-setup`, this
+command runs the existing case setup with `--clean --generate`; that requires an
+explicitly authorized disposable/setup database. Invalid Fabric input is rejected
+before setup or output creation. An unavailable hhfab produces a final `SKIPPED`,
+not a native `PASS`. CI supplies its committed, test-only fixture by an explicit
+path; its values are not deployment defaults or customer/workbook settings.
+
 ### Regeneration and Updates
 
 If you modify your plan after generation, you can regenerate:
