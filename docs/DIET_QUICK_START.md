@@ -417,8 +417,9 @@ When generating devices, HNP automatically creates fabric connections between
 leaf and spine switches.
 
 **Topology:**
-- Full-mesh within each fabric (frontend, backend, OOB)
-- Each leaf connects to every spine in its fabric
+- In a declared Clos fabric, each participating leaf connects to every spine in its
+  common spine domain. Management fabrics also need a declared topology family;
+  their frontend/backend/OOB label does not select one.
 - Example: 4 leaves × 2 spines × 16 uplinks per spine = 128 fabric cables
 
 **Port Allocation:**
@@ -427,14 +428,74 @@ leaf and spine switches.
 - Breakout interfaces created automatically when needed (e.g., `E1/1/1`, `E1/1/2`)
 
 **Link Distribution:**
-- Total uplinks per leaf divided evenly across spines
-- Formula: `base = total_uplinks // spine_count`, remainder distributed to first spines
-- Example: 32 uplinks, 3 spines → 11, 11, 10 links
+- Clos intent requires the same link count and equivalent per-link capacity profile
+  from each leaf to every spine in its common spine domain; different leaf classes
+  may have different per-spine profiles.
+- The implemented pre-write admission check applies to managed fabrics whose switch
+  classes all have `topology_mode=SPINE_LEAF`, with one active spine class, at least two
+  spines, and declared spine FABRIC zones. It excludes peer-zone-targeted fabrics.
+- For each participating server/border leaf class, declared logical uplinks must be
+  positive and exactly divisible by the spine count. Each spine must also have enough
+  declared FABRIC capacity for the combined demand from participating leaf classes.
+- Example: 6 uplinks, 3 spines → 2, 2, 2 links. Four uplinks across three spines are
+  rejected before generated inventory is changed; HNP does not silently use 2, 1, 1.
+- Mesh/mixed-mode fabrics, multiple active spine classes, fewer than two spines, and
+  peer-zone targeting retain their existing behavior outside this admission check.
+  Inactive classes and leaves explicitly declaring zero uplinks do not contribute demand.
+  Those branches can still distribute a remainder unevenly; they do not establish
+  Clos conformance or qualification of those cases.
+- This check verifies logical link counts and declared capacity, not equivalent
+  per-link speed/media profiles or physical compatibility. The topology field can
+  also contain a model default; this check does not prove that the family was
+  explicitly selected. These remain conformance gaps against the accepted contract.
 
 **Validation:**
 - Generation requires UPLINK zones on leaf switches
 - Generation requires FABRIC zones on spine switches
 - Missing zones will produce validation errors
+
+### Native Wiring Validation
+
+For current hhfab, switches referencing `default` need a `Fabric/default`
+definition in the validation inputs. Supply the target Fabric definitions explicitly:
+
+```bash
+python manage.py validate_wiring_yaml <plan_id> --fabric-config /path/to/fabric.yaml --verbosity=2
+```
+
+Run this inside the NetBox container, following the contributor guide. The supplied
+UTF-8 file must contain only `wiring.githedgehog.com/v1beta1` `Fabric` objects;
+it is **not** the Fabricator `fab.yaml` file. Use the intended fabric/domain names,
+ASN ranges and other settings. HNP does not choose those values or rename references.
+Empty separator documents are allowed; empty, malformed or other-kind input is an error.
+
+Validation writes the generated wiring and supplied Fabric definitions unchanged to
+separate files after initializing hhfab. Neither input is rendered as a template.
+The exporter name formatter uses hhfab's 62-character limit with deterministic
+hash suffixes for overlong identifiers. Original NetBox device names are preserved;
+exported device identifiers and port references use the same mapping.
+Verbose output identifies both inputs by SHA256. Without `--fabric-config`, HNP adds
+no context: missing Fabric references remain native validation failures. Native errors
+are reported as native diagnostics; input parsing errors do not echo the file contents.
+
+This validates the combined wiring and explicit Fabric input in the helper's existing
+`hhfab init --dev` workspace. It does not qualify deployment settings, hardware or a
+standalone wiring fragment for installation. Missing hhfab still produces the existing
+explicit skipped-validation warning; that is not a validation pass.
+
+The 128-GPU pipeline accepts the same input for the full export and every split
+artifact. To validate an already generated demonstration plan:
+
+```bash
+python manage.py validate_case_128gpu_pipeline --skip-setup --fabric-config /path/to/fabric.yaml --output-dir /tmp/128gpu-exports
+```
+
+It reports the context hash and each artifact hash. Without `--skip-setup`, this
+command runs the existing case setup with `--clean --generate`; that requires an
+explicitly authorized disposable/setup database. Invalid Fabric input is rejected
+before setup or output creation. An unavailable hhfab produces a final `SKIPPED`,
+not a native `PASS`. CI supplies its committed, test-only fixture by an explicit
+path; its values are not deployment defaults or customer/workbook settings.
 
 ### Regeneration and Updates
 
@@ -804,6 +865,30 @@ For API access to DIET features, see:
 - [API Reference](API_REFERENCE.md) - REST API endpoints
 
 ---
+
+### Physical link quantities in BOM exports
+
+`export_plan_bom PLAN_ID --format json --output bom.json` adds a `links` section
+beside the existing `base_devices` and module `bom` sections. Link groups retain
+original Cable IDs and quantities by fabric, link class and declared endpoint
+media/connectors. A shared twin-port optic remains one module; its two connected
+lanes are two physical links. Media is taken from installed optic declarations,
+not a logical interface's generic form factor. These are declared modeling
+quantities, without procurement SKUs, fiber lengths or hardware certification.
+
+Use `--format links-csv --output links.csv` for one row per cable. Existing module
+CSV and per-device CSV formats are unchanged. Missing optics, unsupported breakout
+connector layouts, conflicting endpoint media, or unknown fabric membership remain
+`unclassified`; their `additional_assembly_quantity` is unknown (JSON null or blank
+CSV). They are still included in link counts. Compatible DAC/ACC/AOC assemblies
+already represented by retained module rows have additional quantity zero and list
+the module IDs; assemblies absent from the module BOM have additional quantity one.
+For declared fiber links, additional assembly quantity one means one fiber patch
+connection per Cable, separate from its endpoint optics. Link inventory quantities
+and additional assembly quantities are separate totals. Medium-only AOC declarations
+that leave multiple modules counted under existing suppression rules stay
+unclassified; the export does not rewrite those rules or catalog metadata.
+Exports do not backfill blank Cable types or change inventory.
 
 **Document Version:** DIET-011 (December 2024)
 **Plugin Version:** 0.2.0

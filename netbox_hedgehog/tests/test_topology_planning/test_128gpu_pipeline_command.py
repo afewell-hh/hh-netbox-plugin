@@ -42,6 +42,9 @@ Three test classes:
 """
 
 import os
+import hashlib
+from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import unittest
 from io import StringIO
@@ -51,7 +54,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 
-from dcim.models import DeviceRole, DeviceType, InterfaceTemplate, Manufacturer, Site
+from dcim.models import Device, DeviceRole, DeviceType, InterfaceTemplate, Manufacturer, Site
 
 from netbox_hedgehog.choices import (
     AllocationStrategyChoices,
@@ -78,6 +81,7 @@ from netbox_hedgehog.services.device_generator import DeviceGenerator
 
 
 PLAN_NAME = "UX Case 128GPU Odd Ports"
+CI_FABRIC_PATH = Path(__file__).resolve().parents[1] / 'fixtures/hhfab/ci-fabric.yaml'
 
 
 # ---------------------------------------------------------------------------
@@ -258,7 +262,7 @@ class PipelineHappyPathTestCase(_PipelineBase):
         """Helper: run pipeline with --skip-setup in a temp dir, return (stdout, tmpdir)."""
         with tempfile.TemporaryDirectory() as tmpdir:
             out = StringIO()
-            args = ['validate_case_128gpu_pipeline', '--skip-setup', '--output-dir', tmpdir]
+            args = ['validate_case_128gpu_pipeline', '--fabric-config', str(CI_FABRIC_PATH), '--skip-setup', '--output-dir', tmpdir]
             if extra_args:
                 args.extend(extra_args)
             call_command(*args, stdout=out)
@@ -269,7 +273,7 @@ class PipelineHappyPathTestCase(_PipelineBase):
         with tempfile.TemporaryDirectory() as tmpdir:
             out = StringIO()
             call_command(
-                'validate_case_128gpu_pipeline',
+                'validate_case_128gpu_pipeline', '--fabric-config', str(CI_FABRIC_PATH),
                 '--skip-setup',
                 '--output-dir', tmpdir,
                 stdout=out,
@@ -279,7 +283,7 @@ class PipelineHappyPathTestCase(_PipelineBase):
         """Pipeline writes 128gpu-full.yaml to output dir."""
         with tempfile.TemporaryDirectory() as tmpdir:
             call_command(
-                'validate_case_128gpu_pipeline',
+                'validate_case_128gpu_pipeline', '--fabric-config', str(CI_FABRIC_PATH),
                 '--skip-setup', '--output-dir', tmpdir,
                 stdout=StringIO(),
             )
@@ -291,7 +295,7 @@ class PipelineHappyPathTestCase(_PipelineBase):
         """Pipeline writes one split artifact per discovered managed fabric."""
         with tempfile.TemporaryDirectory() as tmpdir:
             call_command(
-                'validate_case_128gpu_pipeline',
+                'validate_case_128gpu_pipeline', '--fabric-config', str(CI_FABRIC_PATH),
                 '--skip-setup', '--output-dir', tmpdir,
                 stdout=StringIO(),
             )
@@ -309,7 +313,7 @@ class PipelineHappyPathTestCase(_PipelineBase):
         with tempfile.TemporaryDirectory() as tmpdir:
             out = StringIO()
             call_command(
-                'validate_case_128gpu_pipeline',
+                'validate_case_128gpu_pipeline', '--fabric-config', str(CI_FABRIC_PATH),
                 '--skip-setup', '--output-dir', tmpdir,
                 stdout=out,
             )
@@ -321,7 +325,7 @@ class PipelineHappyPathTestCase(_PipelineBase):
         with tempfile.TemporaryDirectory() as tmpdir:
             out = StringIO()
             call_command(
-                'validate_case_128gpu_pipeline',
+                'validate_case_128gpu_pipeline', '--fabric-config', str(CI_FABRIC_PATH),
                 '--skip-setup', '--output-dir', tmpdir,
                 stdout=out,
             )
@@ -337,7 +341,7 @@ class PipelineHappyPathTestCase(_PipelineBase):
         with tempfile.TemporaryDirectory() as tmpdir:
             out = StringIO()
             call_command(
-                'validate_case_128gpu_pipeline',
+                'validate_case_128gpu_pipeline', '--fabric-config', str(CI_FABRIC_PATH),
                 '--skip-setup', '--output-dir', tmpdir,
                 stdout=out,
             )
@@ -351,15 +355,15 @@ class PipelineHappyPathTestCase(_PipelineBase):
         with tempfile.TemporaryDirectory() as tmpdir:
             out = StringIO()
             call_command(
-                'validate_case_128gpu_pipeline',
+                'validate_case_128gpu_pipeline', '--fabric-config', str(CI_FABRIC_PATH),
                 '--skip-setup', '--output-dir', tmpdir,
                 stdout=out,
             )
         output = out.getvalue()
         pass_lines = [ln for ln in output.splitlines() if 'hhfab  : PASS' in ln]
-        self.assertGreaterEqual(
-            len(pass_lines), 1,
-            "At least one artifact must show 'hhfab  : PASS' in summary"
+        self.assertEqual(
+            len(pass_lines), 1 + len(self.managed_fabric_names()),
+            "Every full/split artifact must show 'hhfab  : PASS' in summary"
         )
 
     @unittest.skipUnless(hhfab.is_hhfab_available(), "hhfab not installed")
@@ -368,11 +372,12 @@ class PipelineHappyPathTestCase(_PipelineBase):
         with tempfile.TemporaryDirectory() as tmpdir:
             out = StringIO()
             call_command(
-                'validate_case_128gpu_pipeline',
+                'validate_case_128gpu_pipeline', '--fabric-config', str(CI_FABRIC_PATH),
                 '--skip-setup', '--output-dir', tmpdir,
                 stdout=out,
             )
         self.assertIn('[PASS] Pipeline complete', out.getvalue())
+        self.assertIn(hashlib.sha256(CI_FABRIC_PATH.read_bytes()).hexdigest(), out.getvalue())
 
     def test_pipeline_plan_not_found_raises_error(self):
         """--skip-setup with no existing plan raises CommandError."""
@@ -383,7 +388,7 @@ class PipelineHappyPathTestCase(_PipelineBase):
             with tempfile.TemporaryDirectory() as tmpdir:
                 with self.assertRaises(CommandError) as ctx:
                     call_command(
-                        'validate_case_128gpu_pipeline',
+                        'validate_case_128gpu_pipeline', '--fabric-config', str(CI_FABRIC_PATH),
                         '--skip-setup', '--output-dir', tmpdir,
                         stdout=StringIO(),
                     )
@@ -393,6 +398,17 @@ class PipelineHappyPathTestCase(_PipelineBase):
 # ---------------------------------------------------------------------------
 # Test class 2: hhfab unavailable path
 # ---------------------------------------------------------------------------
+    @unittest.skipUnless(hhfab.is_hhfab_available(), "hhfab not installed")
+    def test_pipeline_without_fabric_input_fails_natively(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = StringIO()
+            with self.assertRaisesMessage(CommandError, 'Pipeline FAILED'):
+                call_command('validate_case_128gpu_pipeline', '--skip-setup',
+                             '--output-dir', directory, stdout=out)
+        self.assertIn('fabric default not found', out.getvalue())
+        self.assertNotIn('[PASS] Pipeline complete', out.getvalue())
+
+
 class PipelineHHFabUnavailableTestCase(_PipelineBase):
     """
     Tests for when hhfab is not installed.
@@ -432,6 +448,7 @@ class PipelineHHFabUnavailableTestCase(_PipelineBase):
         output = out.getvalue()
         self.assertIn('hhfab', output.lower())
         self.assertIn('skip', output.lower())
+        self.assertNotIn('[PASS] Pipeline complete', output)
 
     def test_hhfab_unavailable_summary_shows_skipped(self):
         """Summary shows SKIPPED (not FAIL) for each artifact when hhfab is unavailable."""
@@ -541,3 +558,149 @@ class PipelineExportFailureTestCase(_PipelineBase):
                     )
         self.assertIn('Pipeline FAILED', str(ctx.exception))
         self.assertIn('full', str(ctx.exception))  # first failed artifact named
+
+
+class PipelineFabricInputTestCase(TestCase):
+    """Invalid caller input must not reach destructive setup or output creation."""
+
+    def test_invalid_fabric_input_stops_before_setup_or_output(self):
+        sentinel = 'must-not-echo-pipeline-context-142'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            file = root / 'context.yaml'
+            cases = [None, b'\xff', ('secret: [' + sentinel).encode(),
+                     ('kind: Fabricator\nsecret: ' + sentinel).encode(), b'---\nnull\n']
+            for index, content in enumerate(cases):
+                if content is not None:
+                    file.write_bytes(content)
+                supplied = root / 'absent.yaml' if content is None else file
+                output = root / ('output-' + str(index))
+                out = StringIO()
+                with self.subTest(case=index), patch(
+                    'netbox_hedgehog.management.commands.validate_case_128gpu_pipeline.call_command',
+                ) as setup:
+                    with self.assertRaises(CommandError) as error:
+                        call_command('validate_case_128gpu_pipeline',
+                                     '--fabric-config', str(supplied),
+                                     '--output-dir', str(output), stdout=out)
+                    setup.assert_not_called()
+                    self.assertFalse(output.exists())
+                    self.assertIn('Fabric configuration', str(error.exception))
+                    self.assertNotIn(sentinel, str(error.exception) + out.getvalue())
+
+    def test_directory_as_fabric_input_stops_before_setup(self):
+        with tempfile.TemporaryDirectory() as directory, patch(
+            'netbox_hedgehog.management.commands.validate_case_128gpu_pipeline.call_command',
+        ) as setup:
+            output = Path(directory) / 'not-created'
+            with self.assertRaisesMessage(CommandError, 'readable UTF-8 file'):
+                call_command('validate_case_128gpu_pipeline',
+                             '--fabric-config', directory, '--output-dir', str(output))
+            setup.assert_not_called()
+            self.assertFalse(output.exists())
+
+
+class PipelineExplicitContextHandoffTestCase(_PipelineBase):
+    def test_every_native_artifact_receives_original_context(self):
+        context = CI_FABRIC_PATH.read_bytes().replace(b'\n', b'\r\n')
+        with tempfile.TemporaryDirectory() as directory:
+            context_path = Path(directory) / 'context.yaml'
+            context_path.write_bytes(context)
+            out = StringIO()
+            with patch.object(hhfab, 'is_hhfab_available', return_value=True), patch.object(
+                hhfab, 'validate_yaml', return_value=(True, '', ''),
+            ) as validate:
+                call_command('validate_case_128gpu_pipeline', '--skip-setup',
+                             '--fabric-config', str(context_path),
+                             '--output-dir', str(Path(directory) / 'artifacts'), stdout=out)
+            self.assertEqual(validate.call_count, 1 + len(self.managed_fabric_names()))
+            for call in validate.call_args_list:
+                self.assertEqual(call.kwargs['fabric_yaml'].encode('utf-8'), context)
+            self.assertIn(hashlib.sha256(context).hexdigest(), out.getvalue())
+
+
+class NativeExportNameUnitTestCase(unittest.TestCase):
+    """Name-format invariants; no ORM, native execution or topology claim."""
+
+    def setUp(self):
+        from netbox_hedgehog.services.yaml_generator import YAMLGenerator
+        self.generator = object.__new__(YAMLGenerator)
+        self.generator._device_crd_names = {}
+
+    def test_62_boundary_and_stable_short_names(self):
+        self.assertEqual(self.generator._sanitize_name('Existing_Name'), 'existing-name')
+        self.assertEqual(self.generator._sanitize_name('a' * 62), 'a' * 62)
+        name = self.generator._sanitize_name('a' * 63)
+        self.assertLessEqual(len(name), 62)
+        self.assertRegex(name, r'^[a-z0-9][a-z0-9-]*[a-z0-9]$')
+        self.assertEqual(name, self.generator._sanitize_name('a' * 63))
+
+    def test_long_common_prefixes_remain_distinct(self):
+        prefix = 'long-device-prefix-' * 8
+        left = self.generator._sanitize_name(prefix + 'left')
+        right = self.generator._sanitize_name(prefix + 'right')
+        self.assertNotEqual(left, right)
+        self.assertLessEqual(len(left), 62)
+        self.assertLessEqual(len(right), 62)
+
+    def test_composed_unbundled_names_keep_endpoint_references(self):
+        def connection(server_name, switch_name, interface):
+            return self.generator._create_unbundled_crd({
+                'server_device': SimpleNamespace(pk=1, name=server_name),
+                'server_iface': SimpleNamespace(name=interface),
+                'switch_device': SimpleNamespace(pk=2, name=switch_name),
+                'switch_iface': SimpleNamespace(name='E1/1/2'),
+            })
+        short = connection('server-01', 'leaf-01', 'p0')
+        self.assertEqual(short['metadata']['name'], 'server-01-p0--unbundled--leaf-01')
+        first = connection('gpu-with-backend-001', 'be-rail-leaf-01', 'be-rail-0-port0')
+        second = connection('gpu-with-backend-001', 'be-rail-leaf-02', 'be-rail-0-port0')
+        self.assertLessEqual(len(first['metadata']['name']), 62)
+        self.assertNotEqual(first['metadata']['name'], second['metadata']['name'])
+        self.assertEqual(first['spec']['unbundled']['link'], {
+            'server': {'port': 'gpu-with-backend-001/be-rail-0-port0'},
+            'switch': {'port': 'be-rail-leaf-01/E1/1/2'},
+        })
+
+    def test_device_collision_suffix_stays_within_native_bound(self):
+        names = set()
+        left = self.generator._generate_unique_crd_name(SimpleNamespace(pk=1, name='a' * 62), names)
+        right = self.generator._generate_unique_crd_name(SimpleNamespace(pk=2, name='A' * 62), names)
+        self.assertNotEqual(left, right)
+        self.assertLessEqual(len(left), 62)
+        self.assertLessEqual(len(right), 62)
+        self.generator._device_crd_names = {1: left, 2: right}
+        self.assertEqual(self.generator._device_crd_name(SimpleNamespace(pk=1, name='ignored')), left)
+        self.assertEqual(self.generator._device_crd_name(SimpleNamespace(pk=2, name='ignored')), right)
+
+
+class NativeExportNameBoundaryTestCase(_PipelineBase):
+    @unittest.skipUnless(hhfab.is_hhfab_available(), 'hhfab not installed')
+    def test_long_device_names_export_with_resolved_ports_and_native_acceptance(self):
+        import yaml
+        from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
+        devices = Device.objects.filter(custom_field_data__hedgehog_plan_id=str(self.plan.pk))
+        server = devices.get(role__slug='server')
+        switch = devices.get(role__slug='leaf')
+        server.name = 'srv-' + 'a' * 59
+        switch.name = 'leaf-' + 'b' * 58
+        for device in (server, switch):
+            device.save(update_fields=['name'])
+        original = {server.pk: server.name, switch.pk: switch.name}
+        content = generate_yaml_for_plan(self.plan)
+        documents = [d for d in yaml.safe_load_all(content) if isinstance(d, dict)]
+        servers = {d['metadata']['name'] for d in documents if d.get('kind') == 'Server'}
+        switches = {d['metadata']['name'] for d in documents if d.get('kind') == 'Switch'}
+        connections = [d for d in documents if d.get('kind') == 'Connection']
+        self.assertEqual(len(connections), 2)
+        for document in documents:
+            self.assertLessEqual(len(document['metadata']['name']), 62)
+        for connection in connections:
+            link = connection['spec']['unbundled']['link']
+            self.assertIn(link['server']['port'].split('/', 1)[0], servers)
+            self.assertIn(link['switch']['port'].split('/', 1)[0], switches)
+        success, stdout, stderr = hhfab.validate_yaml(
+            content, fabric_yaml=CI_FABRIC_PATH.read_bytes().decode('utf-8'),
+        )
+        self.assertTrue(success, stdout + stderr)
+        self.assertEqual(dict(Device.objects.filter(pk__in=original).values_list('pk', 'name')), original)

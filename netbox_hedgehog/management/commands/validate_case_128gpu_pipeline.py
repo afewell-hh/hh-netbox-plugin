@@ -25,6 +25,7 @@ Exit codes:
 import hashlib
 import os
 import tempfile
+from pathlib import Path
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
@@ -42,6 +43,11 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
+            '--fabric-config',
+            type=Path,
+            help='Explicit UTF-8 Fabric definitions for every native validation (not fab.yaml)',
+        )
+        parser.add_argument(
             '--output-dir',
             default=None,
             metavar='DIR',
@@ -55,6 +61,22 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        # Check caller input before setup can clean data or exports create paths.
+        fabric_yaml = None
+        fabric_sha256 = None
+        fabric_path = options.get('fabric_config')
+        if fabric_path is not None:
+            try:
+                fabric_bytes = Path(fabric_path).read_bytes()
+                fabric_yaml = fabric_bytes.decode('utf-8')
+            except (OSError, UnicodeError):
+                raise CommandError("Fabric configuration must be a readable UTF-8 file.") from None
+            try:
+                hhfab.validate_fabric_config(fabric_yaml)
+            except ValueError as exc:
+                raise CommandError(str(exc)) from None
+            fabric_sha256 = hashlib.sha256(fabric_bytes).hexdigest()
+
         output_dir = options['output_dir']
         skip_setup = options['skip_setup']
 
@@ -149,9 +171,11 @@ class Command(BaseCommand):
                 validation_results[label] = (None, sha256, path)  # None = skipped
                 continue
 
-            with open(path, 'r', encoding='utf-8') as f:
-                content = f.read()
-            success, _, stderr = hhfab.validate_yaml(content)
+            content = Path(path).read_bytes().decode('utf-8')
+            if fabric_yaml is None:
+                success, _, stderr = hhfab.validate_yaml(content)
+            else:
+                success, _, stderr = hhfab.validate_yaml(content, fabric_yaml=fabric_yaml)
             if not success:
                 self.stdout.write(self.style.ERROR(f"      [FAIL] {label}: {stderr.strip()}"))
             else:
@@ -159,7 +183,7 @@ class Command(BaseCommand):
             validation_results[label] = (success, sha256, path)
 
         # --- Summary block ---
-        self._print_summary(plan, validation_results, hhfab_available)
+        self._print_summary(plan, validation_results, hhfab_available, fabric_sha256)
 
         # --- Overall result ---
         failures = [k for k, (ok, _, _) in validation_results.items() if ok is False]
@@ -168,6 +192,11 @@ class Command(BaseCommand):
                 f"Pipeline FAILED. hhfab validation failed for: {', '.join(failures)}"
             )
 
+        if not hhfab_available:
+            self.stdout.write(self.style.WARNING(
+                "\n[SKIPPED] Pipeline exports complete; native validation unavailable."
+            ))
+            return
         self.stdout.write(self.style.SUCCESS("\n[PASS] Pipeline complete - all steps passed."))
 
     def _managed_fabric_names(self, plan):
@@ -187,12 +216,14 @@ class Command(BaseCommand):
             return names
         return YAMLGenerator(plan)._managed_fabric_names_from_inventory()
 
-    def _print_summary(self, plan, results, hhfab_available):
+    def _print_summary(self, plan, results, hhfab_available, fabric_sha256=None):
         self.stdout.write("\n" + "=" * 60)
         self.stdout.write("128GPU Pipeline Summary")
         self.stdout.write("=" * 60)
         self.stdout.write(f"  plan_id : {plan.pk}")
         self.stdout.write(f"  plan    : {plan.name}")
+        if fabric_sha256 is not None:
+            self.stdout.write(f"  fabric_sha256 : {fabric_sha256}")
         self.stdout.write("")
         self.stdout.write("  Artifacts:")
         for label, (ok, sha256, path) in results.items():

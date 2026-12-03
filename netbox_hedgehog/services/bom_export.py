@@ -68,6 +68,7 @@ class PlanBOM:
     line_items: tuple
     base_device_items: tuple
     suppressed_switch_cable_assembly_count: int
+    link_items: tuple = ()
 
     @property
     def base_device_total_qty(self) -> int:
@@ -78,7 +79,7 @@ class PlanBOM:
         return sum(item.quantity for item in self.line_items)
 
 
-def get_plan_bom(plan) -> PlanBOM:
+def get_plan_bom(plan, *, include_links=False) -> PlanBOM:
     """Return an aggregated BOM for a generated plan.
 
     Modules are scoped via device__custom_field_data__hedgehog_plan_id.
@@ -96,6 +97,7 @@ def get_plan_bom(plan) -> PlanBOM:
     counts: dict[tuple, int] = {}
     meta: dict[tuple, dict] = {}
     suppressed = 0
+    included_module_ids = set()
 
     for module in modules:
         section = _classify_module(module)
@@ -111,6 +113,7 @@ def get_plan_bom(plan) -> PlanBOM:
             suppressed += 1
             continue
 
+        included_module_ids.add(module.pk)
         key = (section, module.module_type_id)
         counts[key] = counts.get(key, 0) + 1
         if key not in meta:
@@ -154,6 +157,12 @@ def get_plan_bom(plan) -> PlanBOM:
     gs = getattr(plan, 'generation_state', None)
     generated_at = gs.generated_at.isoformat() if gs else ''
 
+    if include_links:
+        from netbox_hedgehog.services.physical_link_bom import collect_plan_links
+        link_items = collect_plan_links(plan, included_module_ids)
+    else:
+        link_items = ()
+
     return PlanBOM(
         plan_id=plan.pk,
         plan_name=plan.name,
@@ -161,6 +170,7 @@ def get_plan_bom(plan) -> PlanBOM:
         line_items=line_items,
         base_device_items=base_device_items,
         suppressed_switch_cable_assembly_count=suppressed,
+        link_items=link_items,
     )
 
 
