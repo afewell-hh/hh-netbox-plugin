@@ -60,8 +60,16 @@ jobs:
           cd netbox-docker
           echo 'VERSION=v4.4-3.4.2' > .env
 
-          # Start NetBox with default configuration
-          docker compose up -d
+          # Start NetBox independently of its worker (same pattern as
+          # browser-ux-tests.yml and ci-diet-tests.yml). `docker compose up -d`
+          # on its own brings up the whole stack at once, so Compose's own
+          # dependency-health wait for netbox-worker races NetBox's slower
+          # first-boot migration and fails the command before this step's own
+          # readiness loop below ever runs. Verified live: pinning the
+          # netbox-docker baseline alone was not enough -- this is what
+          # actually failed after that fix.
+          docker compose up -d postgres redis redis-cache
+          docker compose up -d netbox
 
           # Wait for NetBox to be healthy
           echo "Waiting for NetBox to be healthy..."
@@ -97,6 +105,18 @@ jobs:
           timeout 180 bash -c 'until docker compose ps netbox | grep -q "healthy"; do sleep 5; echo "Still waiting..."; done'
 
           echo "NetBox restarted with plugin!"
+
+      - name: Start asynchronous job worker
+        run: |
+          cd netbox-docker
+          # Previously only came up as an incidental side effect of a single
+          # whole-stack `docker compose up -d`, which is what let Compose's own
+          # dependency-health wait for this service race NetBox's first boot and
+          # fail the earlier step. Started explicitly here instead, once the
+          # plugin-enabled NetBox is confirmed healthy, with --no-deps so it
+          # does not re-trigger that same wait (same pattern as
+          # browser-ux-tests.yml's "Start asynchronous job worker" step).
+          docker compose up -d --no-deps netbox-worker
 
       - name: Install Playwright in container
         run: |
