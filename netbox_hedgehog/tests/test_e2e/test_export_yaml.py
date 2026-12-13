@@ -64,17 +64,24 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
 
         cls.playwright = sync_playwright().start()
         headless = os.environ.get('PLAYWRIGHT_HEADLESS', 'true').lower() == 'true'
-        cls.browser = cls.playwright.chromium.launch(headless=headless)
 
         # Create a temporary download directory
         cls.download_dir = Path('/tmp/e2e_yaml_downloads')
         cls.download_dir.mkdir(exist_ok=True)
 
-        # Create context with download handling
-        cls.context = cls.browser.new_context(
-            accept_downloads=True,
-            downloads_path=str(cls.download_dir)
+        # downloads_path belongs to BrowserType.launch(), not
+        # Browser.new_context() -- it configures every context the browser
+        # creates, not one context specifically. Browser.new_context() only
+        # accepts accept_downloads (a bool); passing downloads_path there
+        # raised TypeError: Browser.new_context() got an unexpected keyword
+        # argument 'downloads_path'.
+        cls.browser = cls.playwright.chromium.launch(
+            headless=headless,
+            downloads_path=str(cls.download_dir),
         )
+
+        # Create context with download handling
+        cls.context = cls.browser.new_context(accept_downloads=True)
 
     @classmethod
     def tearDownClass(cls):
