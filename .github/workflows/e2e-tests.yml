@@ -87,6 +87,16 @@ jobs:
                 - ../netbox_hedgehog:/opt/netbox/netbox/netbox_hedgehog:ro
           EOF
 
+          # NOTE ON THIS FILE: netbox-docker's own docker-compose.yml pins
+          # the netbox service to `image: ...`, with no `build:` key, and
+          # neither this override nor ci-diet-tests.yml's matching one adds
+          # one either. A bare Dockerfile-Plugins with no build: reference
+          # is very likely NEVER ACTUALLY BUILT by a plain `docker compose
+          # up`. Confirmed concretely for THIS file: adding an apt-get
+          # install here had no effect at all on the runtime error it was
+          # meant to fix. Kept here unchanged, matching ci-diet-tests.yml,
+          # since removing it is a separate decision; the actual runtime
+          # dependencies below do NOT rely on it.
           cat > Dockerfile-Plugins << 'EOF'
           FROM netboxcommunity/netbox:latest
 
@@ -94,19 +104,6 @@ jobs:
               kubernetes>=24.0.0 \
               pyyaml>=6.0 \
               jsonschema>=4.0.0
-
-          # Playwright's bundled Node binary needs libatomic.so.1, which this
-          # image does not ship. Confirmed live: `playwright install
-          # --with-deps chromium` cannot even run without it --
-          # `error while loading shared libraries: libatomic.so.1` happens
-          # invoking the bundled node driver, before --with-deps gets a
-          # chance to install anything. Based on this image being
-          # Debian-derived (not independently confirmed against this exact
-          # pinned ref); if apt-get is not the right tool here, the next
-          # build will say so plainly rather than fail in a confusing way.
-          RUN apt-get update \
-              && apt-get install -y --no-install-recommends libatomic1 \
-              && rm -rf /var/lib/apt/lists/*
 
           # Plugin code is mounted as a volume at runtime and auto-discovered
           # by NetBox's plugin system.
@@ -164,6 +161,27 @@ jobs:
       - name: Install Playwright in container
         run: |
           cd netbox-docker
+
+          # The plugin's own runtime dependencies. Dockerfile-Plugins
+          # declares these too, but is very likely never actually built
+          # (see the note beside its creation above) -- NetBox booting
+          # healthy with the plugin enabled is not proof they are present,
+          # since the app-config import path may not need them eagerly.
+          # Installed here, confirmed-working (root exec, not a build), so
+          # the E2E tests do not silently depend on an unverified mechanism.
+          docker compose exec -T -u root netbox /usr/local/bin/uv pip install \
+            kubernetes pyyaml jsonschema
+
+          # Playwright's bundled Node binary needs libatomic.so.1, which
+          # this image does not ship. Confirmed live:
+          # `playwright install --with-deps chromium` cannot even run
+          # without it -- it needs the same node binary to determine what
+          # to install, so it can't bootstrap its own prerequisite. Also
+          # confirmed live: putting this in Dockerfile-Plugins' build had
+          # no effect, consistent with that file never actually building.
+          docker compose exec -T -u root netbox apt-get update
+          docker compose exec -T -u root netbox apt-get install -y --no-install-recommends libatomic1
+
           docker compose exec -T -u root netbox /usr/local/bin/uv pip install playwright
           docker compose exec -T -u root netbox playwright install --with-deps chromium
 
