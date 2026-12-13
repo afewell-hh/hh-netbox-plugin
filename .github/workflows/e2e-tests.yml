@@ -227,10 +227,24 @@ jobs:
           # Run E2E tests inside container. PLAYWRIGHT_BROWSERS_PATH must
           # match the install step above, or the browser installed there
           # is invisible to this process.
+          #
+          # DJANGO_ALLOW_ASYNC_UNSAFE is Django's own documented escape
+          # hatch (django.utils.asyncio.async_unsafe checks for it
+          # explicitly). Confirmed live: every ordinary synchronous ORM
+          # call in setUp (e.g. User.objects.create_user) raised
+          #   SynchronousOnlyOperation: You cannot call this from an
+          #   async context
+          # Playwright's sync API runs a background thread with its own
+          # asyncio event loop to drive its protocol; in this Python/
+          # Playwright/Django combination that leaves enough asyncio
+          # state behind that Django's async-safety check produces a
+          # false positive against perfectly ordinary synchronous test
+          # code on the main thread.
           docker compose exec -T \
             -e RUN_E2E_TESTS=true \
             -e PLAYWRIGHT_HEADLESS=true \
             -e PLAYWRIGHT_BROWSERS_PATH=0 \
+            -e DJANGO_ALLOW_ASYNC_UNSAFE=1 \
             netbox python manage.py test netbox_hedgehog.tests.test_e2e --keepdb -v 2
 
       - name: Capture NetBox logs on failure
