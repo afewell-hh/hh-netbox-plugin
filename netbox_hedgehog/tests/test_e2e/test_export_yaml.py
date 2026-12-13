@@ -27,6 +27,7 @@ import unittest
 import yaml
 from pathlib import Path
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.core.management import call_command
 from django.contrib.auth import get_user_model
 
 from .helpers import create_base_test_data, cleanup_base_test_data, get_test_server_nic
@@ -96,6 +97,23 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             shutil.rmtree(cls.download_dir)
 
         super().tearDownClass()
+
+    def _fixture_teardown(self):
+        """Django derives allow_cascade from available_apps, which this
+        suite does not restrict, so it defaults to False and a plain
+        TRUNCATE fails on a tag-through table with a foreign key:
+        "cannot truncate a table referenced in a foreign key constraint".
+        Same class of issue already fixed for HardProcessLossTestCase in
+        test_interchange/test_atomicity.py, there for
+        netbox_hedgehog_vpc_tags -> netbox_hedgehog_vpc; here for
+        netbox_hedgehog_connection_tags -> netbox_hedgehog_connection.
+        """
+        for db_name in self._databases_names(include_mirrors=False):
+            call_command(
+                "flush", verbosity=0, interactive=False, database=db_name,
+                reset_sequences=False, allow_cascade=True,
+                inhibit_post_migrate=False,
+            )
 
     def setUp(self):
         """Set up test user and browser page"""
