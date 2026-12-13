@@ -103,7 +103,7 @@ jobs:
 
           # Wait for NetBox to be healthy again
           echo "Waiting for NetBox to restart with plugin..."
-          timeout 180 bash -c 'until docker compose ps netbox | grep -q "healthy"; do sleep 5; echo "Still waiting..."; done'
+          timeout 420 bash -c 'until docker compose ps netbox | grep -q "healthy"; do sleep 5; echo "Still waiting..."; done'
 
           echo "NetBox restarted with plugin!"
 
