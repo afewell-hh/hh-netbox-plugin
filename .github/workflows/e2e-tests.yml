@@ -86,6 +86,7 @@ jobs:
           docker compose cp ../netbox_hedgehog netbox:/tmp/plugin/
           docker compose cp ../setup.py netbox:/tmp/plugin/ 2>/dev/null || true
           docker compose cp ../pyproject.toml netbox:/tmp/plugin/ 2>/dev/null || true
+          docker compose cp ../README.md netbox:/tmp/plugin/ 2>/dev/null || true
 
           # Install plugin
           docker compose exec -T netbox /usr/local/bin/uv pip install /tmp/plugin/
