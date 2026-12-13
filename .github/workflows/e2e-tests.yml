@@ -88,7 +88,7 @@ jobs:
           docker compose cp ../pyproject.toml netbox:/tmp/plugin/ 2>/dev/null || true
 
           # Install plugin
-          docker compose exec -T netbox pip install /tmp/plugin/
+          docker compose exec -T netbox /usr/local/bin/uv pip install /tmp/plugin/
 
           # Host setting for the #684 paste-only interchange prerequisite.
           # It is intentionally NetBox configuration, not PLUGINS_CONFIG.
@@ -121,7 +121,7 @@ jobs:
       - name: Install Playwright in container
         run: |
           cd netbox-docker
-          docker compose exec -T netbox pip install playwright
+          docker compose exec -T netbox /usr/local/bin/uv pip install playwright
           docker compose exec -T netbox playwright install --with-deps chromium
 
       - name: Create NetBox superuser
