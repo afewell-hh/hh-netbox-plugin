@@ -95,6 +95,19 @@ jobs:
               pyyaml>=6.0 \
               jsonschema>=4.0.0
 
+          # Playwright's bundled Node binary needs libatomic.so.1, which this
+          # image does not ship. Confirmed live: `playwright install
+          # --with-deps chromium` cannot even run without it --
+          # `error while loading shared libraries: libatomic.so.1` happens
+          # invoking the bundled node driver, before --with-deps gets a
+          # chance to install anything. Based on this image being
+          # Debian-derived (not independently confirmed against this exact
+          # pinned ref); if apt-get is not the right tool here, the next
+          # build will say so plainly rather than fail in a confusing way.
+          RUN apt-get update \
+              && apt-get install -y --no-install-recommends libatomic1 \
+              && rm -rf /var/lib/apt/lists/*
+
           # Plugin code is mounted as a volume at runtime and auto-discovered
           # by NetBox's plugin system.
           EOF
