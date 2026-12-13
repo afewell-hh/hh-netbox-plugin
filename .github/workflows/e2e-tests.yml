@@ -183,7 +183,21 @@ jobs:
           docker compose exec -T -u root netbox apt-get install -y --no-install-recommends libatomic1
 
           docker compose exec -T -u root netbox /usr/local/bin/uv pip install playwright
-          docker compose exec -T -u root netbox playwright install --with-deps chromium
+
+          # PLAYWRIGHT_BROWSERS_PATH=0 installs browsers alongside the
+          # package in the venv instead of a per-user ~/.cache directory.
+          # Confirmed live: installing as root (needed to get past the
+          # apt-get/libatomic permission wall) put the browser under root's
+          # cache, but the actual test run executes as the container's
+          # normal "unit" user (whose home resolves to /nonexistent per
+          # docker-compose.yml's `user: "unit:root"`), which looks in a
+          # DIFFERENT cache path and finds nothing:
+          #   BrowserType.launch: Executable doesn't exist at
+          #   /nonexistent/.cache/ms-playwright/...
+          # This value must match between install and every later exec
+          # that runs tests, or the mismatch reappears.
+          docker compose exec -T -u root -e PLAYWRIGHT_BROWSERS_PATH=0 \
+            netbox playwright install --with-deps chromium
 
       - name: Create NetBox superuser
         run: |
@@ -210,10 +224,13 @@ jobs:
         run: |
           cd netbox-docker
 
-          # Run E2E tests inside container
+          # Run E2E tests inside container. PLAYWRIGHT_BROWSERS_PATH must
+          # match the install step above, or the browser installed there
+          # is invisible to this process.
           docker compose exec -T \
             -e RUN_E2E_TESTS=true \
             -e PLAYWRIGHT_HEADLESS=true \
+            -e PLAYWRIGHT_BROWSERS_PATH=0 \
             netbox python manage.py test netbox_hedgehog.tests.test_e2e --keepdb -v 2
 
       - name: Capture NetBox logs on failure
