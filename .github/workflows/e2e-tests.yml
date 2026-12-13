@@ -10,7 +10,6 @@ on:
 
 env:
   # NetBox configuration
-  NETBOX_VERSION: "4.3"
   PYTHON_VERSION: "3.11"
 
   # Test configuration
@@ -45,15 +44,21 @@ jobs:
           pip install playwright pytest-playwright
           playwright install --with-deps chromium
 
-      - name: Clone netbox-docker
-        run: |
-          git clone https://github.com/netbox-community/netbox-docker.git
-          cd netbox-docker
-          git checkout release
+      - name: Checkout netbox-docker
+        uses: actions/checkout@v4
+        with:
+          repository: netbox-community/netbox-docker
+          # Pin HNP's NetBox 4.4.8 / netbox-docker 3.4.2 baseline, same as
+          # browser-ux-tests.yml and ci-diet-tests.yml. Unpinned (`git checkout
+          # release`), this workflow silently tracked netbox-docker's moving release
+          # branch and became a moving-latest platform test (see #635).
+          ref: 7d6f00662c90c9294911182935d41a6e66f8896b
+          path: netbox-docker
 
       - name: Start NetBox container
         run: |
           cd netbox-docker
+          echo 'VERSION=v4.4-3.4.2' > .env
 
           # Start NetBox with default configuration
           docker compose up -d
