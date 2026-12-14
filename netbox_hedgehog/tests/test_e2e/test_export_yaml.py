@@ -27,6 +27,7 @@ import unittest
 import yaml
 from pathlib import Path
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.core.management import call_command
 from django.contrib.auth import get_user_model
 
 from .helpers import create_base_test_data, cleanup_base_test_data, get_test_server_nic
@@ -64,17 +65,24 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
 
         cls.playwright = sync_playwright().start()
         headless = os.environ.get('PLAYWRIGHT_HEADLESS', 'true').lower() == 'true'
-        cls.browser = cls.playwright.chromium.launch(headless=headless)
 
         # Create a temporary download directory
         cls.download_dir = Path('/tmp/e2e_yaml_downloads')
         cls.download_dir.mkdir(exist_ok=True)
 
-        # Create context with download handling
-        cls.context = cls.browser.new_context(
-            accept_downloads=True,
-            downloads_path=str(cls.download_dir)
+        # downloads_path belongs to BrowserType.launch(), not
+        # Browser.new_context() -- it configures every context the browser
+        # creates, not one context specifically. Browser.new_context() only
+        # accepts accept_downloads (a bool); passing downloads_path there
+        # raised TypeError: Browser.new_context() got an unexpected keyword
+        # argument 'downloads_path'.
+        cls.browser = cls.playwright.chromium.launch(
+            headless=headless,
+            downloads_path=str(cls.download_dir),
         )
+
+        # Create context with download handling
+        cls.context = cls.browser.new_context(accept_downloads=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -89,6 +97,23 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             shutil.rmtree(cls.download_dir)
 
         super().tearDownClass()
+
+    def _fixture_teardown(self):
+        """Django derives allow_cascade from available_apps, which this
+        suite does not restrict, so it defaults to False and a plain
+        TRUNCATE fails on a tag-through table with a foreign key:
+        "cannot truncate a table referenced in a foreign key constraint".
+        Same class of issue already fixed for HardProcessLossTestCase in
+        test_interchange/test_atomicity.py, there for
+        netbox_hedgehog_vpc_tags -> netbox_hedgehog_vpc; here for
+        netbox_hedgehog_connection_tags -> netbox_hedgehog_connection.
+        """
+        for db_name in self._databases_names(include_mirrors=False):
+            call_command(
+                "flush", verbosity=0, interactive=False, database=db_name,
+                reset_sequences=False, allow_cascade=True,
+                inhibit_post_migrate=False,
+            )
 
     def setUp(self):
         """Set up test user and browser page"""
