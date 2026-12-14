@@ -67,6 +67,24 @@ jobs:
                 - ../hh-netbox-plugin/netbox_hedgehog:/opt/netbox/netbox/netbox_hedgehog:ro
           EOF
 
+          # Configure the plugin BEFORE the first boot, mirroring
+          # ci-diet-tests.yml's "Configure NetBox Docker" step. Writing this file
+          # after NetBox was already up required a docker compose restart plus a
+          # second full healthy-wait; nothing here depends on NetBox being running.
+          mkdir -p configuration
+          cat > configuration/plugins.py << 'EOF'
+          DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+          PLUGINS = ['netbox_hedgehog']
+          PLUGINS_CONFIG = {
+              'netbox_hedgehog': {
+                  'kubernetes_config_file': None,
+                  'sync_interval': 300,
+                  'enable_webhooks': True,
+                  'max_concurrent_syncs': 5,
+              }
+          }
+          EOF
+
       - name: Start NetBox
         run: |
           cd netbox-docker
@@ -100,31 +118,13 @@ jobs:
           docker compose -f netbox-docker/docker-compose.yml ps
           docker compose -f netbox-docker/docker-compose.yml logs netbox | tail -50
 
-      - name: Enable plugin
-        run: |
-          cd netbox-docker
-          mkdir -p configuration
-          cat > configuration/plugins.py << 'EOF'
-          DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
-          PLUGINS = ['netbox_hedgehog']
-          PLUGINS_CONFIG = {
-              'netbox_hedgehog': {
-                  'kubernetes_config_file': None,
-                  'sync_interval': 300,
-                  'enable_webhooks': True,
-                  'max_concurrent_syncs': 5,
-              }
-          }
-          EOF
-          docker compose restart netbox
-          timeout 180 bash -c 'until docker compose ps netbox | grep -q "healthy"; do sleep 5; echo "Still waiting for plugin-enabled NetBox..."; done'
-
       - name: Start asynchronous job worker
         run: |
           cd netbox-docker
           # Browser generation tests submit real background jobs. Start the
-          # worker only after the plugin-enabled NetBox restart, bypassing
-          # Compose's dependency-health wait that is already covered above.
+          # worker only after NetBox (already plugin-enabled on first boot) is
+          # confirmed healthy, bypassing Compose's dependency-health wait that
+          # is already covered by the "Start NetBox" step above.
           docker compose up -d --no-deps netbox-worker
 
       - name: Run NetBox migrations

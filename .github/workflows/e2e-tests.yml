@@ -10,7 +10,6 @@ on:
 
 env:
   # NetBox configuration
-  NETBOX_VERSION: "4.3"
   PYTHON_VERSION: "3.11"
 
   # Test configuration
@@ -45,59 +44,160 @@ jobs:
           pip install playwright pytest-playwright
           playwright install --with-deps chromium
 
-      - name: Clone netbox-docker
+      - name: Checkout netbox-docker
+        uses: actions/checkout@v4
+        with:
+          repository: netbox-community/netbox-docker
+          # Pin HNP's NetBox 4.4.8 / netbox-docker 3.4.2 baseline, same as
+          # browser-ux-tests.yml and ci-diet-tests.yml. Unpinned (`git checkout
+          # release`), this workflow silently tracked netbox-docker's moving release
+          # branch and became a moving-latest platform test (see #635).
+          ref: 7d6f00662c90c9294911182935d41a6e66f8896b
+          path: netbox-docker
+
+      - name: Configure NetBox Docker
         run: |
-          git clone https://github.com/netbox-community/netbox-docker.git
           cd netbox-docker
-          git checkout release
+          echo 'VERSION=v4.4-3.4.2' > .env
+
+          # Mount the plugin package and pre-configure it BEFORE the first
+          # boot, the same established pattern ci-diet-tests.yml and
+          # browser-ux-tests.yml already use. The previous approach copied
+          # the plugin into a RUNNING container, built a wheel with
+          # uv/pip, and wrote configuration by exec'ing into the
+          # container after boot, then restarted. Each of those steps hit
+          # a real, distinct failure the first time this workflow was
+          # actually run end to end: a stale netbox-docker ref, a
+          # whole-stack-up race, pip not on PATH, a missing README.md for
+          # the wheel build, a venv owned by a different uid, and finally
+          # -- the one this restructuring actually fixes --
+          # /etc/netbox/config is a READ-ONLY mount from inside a running
+          # container:
+          #   bash: line 1: /etc/netbox/config/extra.py: Read-only file system
+          # No exec'd write, root or not, can succeed there; the
+          # configuration directory is only writable from the HOST side,
+          # before the container starts.
+          cat > docker-compose.override.yml << 'EOF'
+          services:
+            netbox:
+              volumes:
+                - ../netbox_hedgehog:/opt/netbox/netbox/netbox_hedgehog:ro
+            netbox-worker:
+              volumes:
+                - ../netbox_hedgehog:/opt/netbox/netbox/netbox_hedgehog:ro
+          EOF
+
+          # NOTE ON THIS FILE: netbox-docker's own docker-compose.yml pins
+          # the netbox service to `image: ...`, with no `build:` key, and
+          # neither this override nor ci-diet-tests.yml's matching one adds
+          # one either. A bare Dockerfile-Plugins with no build: reference
+          # is very likely NEVER ACTUALLY BUILT by a plain `docker compose
+          # up`. Confirmed concretely for THIS file: adding an apt-get
+          # install here had no effect at all on the runtime error it was
+          # meant to fix. Kept here unchanged, matching ci-diet-tests.yml,
+          # since removing it is a separate decision; the actual runtime
+          # dependencies below do NOT rely on it.
+          cat > Dockerfile-Plugins << 'EOF'
+          FROM netboxcommunity/netbox:latest
+
+          RUN /usr/local/bin/uv pip install --no-cache \
+              kubernetes>=24.0.0 \
+              pyyaml>=6.0 \
+              jsonschema>=4.0.0
+
+          # Plugin code is mounted as a volume at runtime and auto-discovered
+          # by NetBox's plugin system.
+          EOF
+
+          mkdir -p configuration
+          cat > configuration/plugins.py << 'EOF'
+          DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+          PLUGINS = ['netbox_hedgehog']
+          PLUGINS_CONFIG = {
+              'netbox_hedgehog': {
+                  'kubernetes_config_file': None,
+                  'sync_interval': 300,
+                  'enable_webhooks': True,
+                  'max_concurrent_syncs': 5,
+              }
+          }
+          EOF
 
       - name: Start NetBox container
         run: |
           cd netbox-docker
 
-          # Start NetBox with default configuration
-          docker compose up -d
+          # Start NetBox independently of its worker (same pattern as
+          # browser-ux-tests.yml and ci-diet-tests.yml). `docker compose up -d`
+          # on its own brings up the whole stack at once, so Compose's own
+          # dependency-health wait for netbox-worker races NetBox's slower
+          # first-boot migration and fails the command before this step's own
+          # readiness loop below ever runs. Verified live: pinning the
+          # netbox-docker baseline alone was not enough -- this is what
+          # actually failed after that fix.
+          docker compose up -d postgres redis redis-cache
+          docker compose up -d netbox
 
-          # Wait for NetBox to be healthy
+          # Wait for NetBox to be healthy. This is now the ONLY boot --
+          # plugin-enabled from the start -- so no second wait is needed.
           echo "Waiting for NetBox to be healthy..."
           timeout 180 bash -c 'until docker compose ps netbox | grep -q "healthy"; do sleep 5; echo "Still waiting..."; done'
 
           echo "NetBox is healthy!"
 
-      - name: Install and configure plugin
+      - name: Start asynchronous job worker
         run: |
           cd netbox-docker
-
-          # Copy plugin files into container
-          docker compose exec -T netbox mkdir -p /tmp/plugin
-          docker compose cp ../netbox_hedgehog netbox:/tmp/plugin/
-          docker compose cp ../setup.py netbox:/tmp/plugin/ 2>/dev/null || true
-          docker compose cp ../pyproject.toml netbox:/tmp/plugin/ 2>/dev/null || true
-
-          # Install plugin
-          docker compose exec -T netbox pip install /tmp/plugin/
-
-          # Host setting for the #684 paste-only interchange prerequisite.
-          # It is intentionally NetBox configuration, not PLUGINS_CONFIG.
-          docker compose exec -T netbox bash -c 'echo "DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024" >> /etc/netbox/config/extra.py'
-
-          # Enable plugin in configuration
-          docker compose exec -T netbox bash -c 'echo "PLUGINS = [\"netbox_hedgehog\"]" > /etc/netbox/config/plugins.py'
-
-          # Restart to load plugin
-          docker compose restart netbox
-
-          # Wait for NetBox to be healthy again
-          echo "Waiting for NetBox to restart with plugin..."
-          timeout 180 bash -c 'until docker compose ps netbox | grep -q "healthy"; do sleep 5; echo "Still waiting..."; done'
-
-          echo "NetBox restarted with plugin!"
+          # Previously only came up as an incidental side effect of a single
+          # whole-stack `docker compose up -d`, which is what let Compose's own
+          # dependency-health wait for this service race NetBox's first boot and
+          # fail the earlier step. Started explicitly here instead, once
+          # NetBox (already plugin-enabled on first boot) is confirmed
+          # healthy, with --no-deps so it does not re-trigger that same wait
+          # (same pattern as browser-ux-tests.yml's "Start asynchronous job
+          # worker" step).
+          docker compose up -d --no-deps netbox-worker
 
       - name: Install Playwright in container
         run: |
           cd netbox-docker
-          docker compose exec -T netbox pip install playwright
-          docker compose exec -T netbox playwright install --with-deps chromium
+
+          # The plugin's own runtime dependencies. Dockerfile-Plugins
+          # declares these too, but is very likely never actually built
+          # (see the note beside its creation above) -- NetBox booting
+          # healthy with the plugin enabled is not proof they are present,
+          # since the app-config import path may not need them eagerly.
+          # Installed here, confirmed-working (root exec, not a build), so
+          # the E2E tests do not silently depend on an unverified mechanism.
+          docker compose exec -T -u root netbox /usr/local/bin/uv pip install \
+            kubernetes pyyaml jsonschema
+
+          # Playwright's bundled Node binary needs libatomic.so.1, which
+          # this image does not ship. Confirmed live:
+          # `playwright install --with-deps chromium` cannot even run
+          # without it -- it needs the same node binary to determine what
+          # to install, so it can't bootstrap its own prerequisite. Also
+          # confirmed live: putting this in Dockerfile-Plugins' build had
+          # no effect, consistent with that file never actually building.
+          docker compose exec -T -u root netbox apt-get update
+          docker compose exec -T -u root netbox apt-get install -y --no-install-recommends libatomic1
+
+          docker compose exec -T -u root netbox /usr/local/bin/uv pip install playwright
+
+          # PLAYWRIGHT_BROWSERS_PATH=0 installs browsers alongside the
+          # package in the venv instead of a per-user ~/.cache directory.
+          # Confirmed live: installing as root (needed to get past the
+          # apt-get/libatomic permission wall) put the browser under root's
+          # cache, but the actual test run executes as the container's
+          # normal "unit" user (whose home resolves to /nonexistent per
+          # docker-compose.yml's `user: "unit:root"`), which looks in a
+          # DIFFERENT cache path and finds nothing:
+          #   BrowserType.launch: Executable doesn't exist at
+          #   /nonexistent/.cache/ms-playwright/...
+          # This value must match between install and every later exec
+          # that runs tests, or the mismatch reappears.
+          docker compose exec -T -u root -e PLAYWRIGHT_BROWSERS_PATH=0 \
+            netbox playwright install --with-deps chromium
 
       - name: Create NetBox superuser
         run: |
@@ -124,10 +224,27 @@ jobs:
         run: |
           cd netbox-docker
 
-          # Run E2E tests inside container
+          # Run E2E tests inside container. PLAYWRIGHT_BROWSERS_PATH must
+          # match the install step above, or the browser installed there
+          # is invisible to this process.
+          #
+          # DJANGO_ALLOW_ASYNC_UNSAFE is Django's own documented escape
+          # hatch (django.utils.asyncio.async_unsafe checks for it
+          # explicitly). Confirmed live: every ordinary synchronous ORM
+          # call in setUp (e.g. User.objects.create_user) raised
+          #   SynchronousOnlyOperation: You cannot call this from an
+          #   async context
+          # Playwright's sync API runs a background thread with its own
+          # asyncio event loop to drive its protocol; in this Python/
+          # Playwright/Django combination that leaves enough asyncio
+          # state behind that Django's async-safety check produces a
+          # false positive against perfectly ordinary synchronous test
+          # code on the main thread.
           docker compose exec -T \
             -e RUN_E2E_TESTS=true \
             -e PLAYWRIGHT_HEADLESS=true \
+            -e PLAYWRIGHT_BROWSERS_PATH=0 \
+            -e DJANGO_ALLOW_ASYNC_UNSAFE=1 \
             netbox python manage.py test netbox_hedgehog.tests.test_e2e --keepdb -v 2
 
       - name: Capture NetBox logs on failure

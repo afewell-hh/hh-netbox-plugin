@@ -266,10 +266,13 @@ jobs:
           # ExportCompletenessRegressionTestCase enforces completeness contracts (no hhfab required).
           # ExportHHFabValidationGateTestCase enforces hhfab validation (hhfab now in container).
           cd netbox-docker
+          # 2>&1 before the pipe: unittest writes failure tracebacks to stderr, so a
+          # stdout-only redirect can produce an artifact that looks complete while
+          # omitting the evidence a failure needs.
           docker compose exec -T netbox python -u manage.py test \
             netbox_hedgehog.tests.test_topology_planning \
             --testrunner=netbox_hedgehog.tests.runner.DietTestRunner \
-            --verbosity=2 | tee diet-full-regression.log
+            --verbosity=2 2>&1 | tee diet-full-regression.log
 
       - name: Upload full DIET test log
         if: always()
