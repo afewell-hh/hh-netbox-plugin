@@ -217,6 +217,18 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             port_index=0,
         )
 
+        # The Export YAML button only renders as a real <a> once
+        # generation_state.status == 'generated' (topologyplan.html);
+        # before that it's a disabled <button> the export tests' selector
+        # can never match. Generate synchronously via the same direct path
+        # test_unified_generate_update.py uses, rather than driving the
+        # Generate Devices modal through the UI -- these tests are about
+        # export, not generation.
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+        from netbox_hedgehog.utils.topology_calculations import update_plan_calculations
+        update_plan_calculations(plan)
+        DeviceGenerator(plan).generate_all()
+
         return plan
 
     # =========================================================================
