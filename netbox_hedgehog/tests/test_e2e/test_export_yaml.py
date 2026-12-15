@@ -79,6 +79,10 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
         cls.browser = cls.playwright.chromium.launch(
             headless=headless,
             downloads_path=str(cls.download_dir),
+            # The container's default /dev/shm (64MB) is too small for
+            # Chromium's shared memory use; without this flag the browser
+            # process crashes on launch with no Python-catchable exception.
+            args=["--disable-dev-shm-usage"],
         )
 
         # Create context with download handling

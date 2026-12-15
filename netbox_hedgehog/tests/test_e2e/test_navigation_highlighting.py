@@ -63,7 +63,13 @@ class NavigationHighlightingE2ETestCase(StaticLiveServerTestCase):
         # Use chromium for consistent testing
         # headless=False for debugging, headless=True for CI
         headless = os.environ.get('PLAYWRIGHT_HEADLESS', 'true').lower() == 'true'
-        cls.browser = cls.playwright.chromium.launch(headless=headless)
+        # --disable-dev-shm-usage: the container's default /dev/shm (64MB)
+        # is too small for Chromium's shared memory use; without this flag
+        # the browser process crashes on launch with no catchable exception.
+        cls.browser = cls.playwright.chromium.launch(
+            headless=headless,
+            args=["--disable-dev-shm-usage"],
+        )
         cls.context = cls.browser.new_context()
 
     @classmethod

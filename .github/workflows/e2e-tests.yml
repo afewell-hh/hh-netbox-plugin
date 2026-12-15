@@ -77,9 +77,16 @@ jobs:
           # No exec'd write, root or not, can succeed there; the
           # configuration directory is only writable from the HOST side,
           # before the container starts.
+          # shm_size: Playwright's Chromium launches inside this container
+          # (see the "Run E2E Tests" step) and crashes immediately on
+          # launch -- no catchable Python exception, just a bare nonzero
+          # exit -- against Docker's default 64MB /dev/shm. shm_size must
+          # be set at container creation, before `docker compose up`;
+          # it cannot be added later via `docker compose exec`.
           cat > docker-compose.override.yml << 'EOF'
           services:
             netbox:
+              shm_size: '2gb'
               volumes:
                 - ../netbox_hedgehog:/opt/netbox/netbox/netbox_hedgehog:ro
             netbox-worker:
