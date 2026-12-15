@@ -247,11 +247,20 @@ jobs:
           # state behind that Django's async-safety check produces a
           # false positive against perfectly ordinary synchronous test
           # code on the main thread.
+          # PYTHONUNBUFFERED: without it, python's stdout is block-buffered
+          # (it isn't a tty), so a crash mid-run shows nothing until the
+          # whole buffer gets flushed at process exit -- confirmed live: the
+          # previous failed run's log showed the *entire* ~17-minute run's
+          # output landing in one burst in the same second as the final
+          # error, which is block-buffering, not 4 sequential test classes
+          # completing. That made the real crash point unobservable; this
+          # is a diagnostic fix to actually see it on the next run.
           docker compose exec -T \
             -e RUN_E2E_TESTS=true \
             -e PLAYWRIGHT_HEADLESS=true \
             -e PLAYWRIGHT_BROWSERS_PATH=0 \
             -e DJANGO_ALLOW_ASYNC_UNSAFE=1 \
+            -e PYTHONUNBUFFERED=1 \
             netbox python manage.py test netbox_hedgehog.tests.test_e2e --keepdb -v 2
 
       - name: Capture NetBox logs on failure
