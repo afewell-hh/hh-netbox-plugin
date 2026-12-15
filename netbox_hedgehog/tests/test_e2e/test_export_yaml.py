@@ -200,6 +200,14 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            # Required for DeviceGenerator.generate_all()'s preflight port
+            # allocation (now exercised directly by this helper, below) --
+            # confirmed against test_unified_generate_update.py's working
+            # fixture. port_spec has no default and breakout_option, while
+            # nullable in the DB, is required for port allocation to
+            # actually succeed.
+            port_spec='1-48',
+            breakout_option=self.test_data['breakout'],
         )
 
         # Create server connection
@@ -253,9 +261,11 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.page.wait_for_load_state('networkidle')
 
             # Verify Export YAML button exists
+            # href-scoped: a plain text match on "Export" also matches the
+            # top-nav user menu when the test username contains "export"
+            # (e.g. e2e_export_test_user) -- confirmed live.
             export_button = self.page.locator(
-                'a:has-text("Export YAML"), '
-                'a:has-text("Export"), '
+                'a[href$="/export/"], '
                 'button:has-text("Export YAML")'
             ).first
 
@@ -293,10 +303,9 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.page.wait_for_load_state('networkidle')
 
             # Find Export YAML button
-            export_button = self.page.locator(
-                'a:has-text("Export YAML"), '
-                'a:has-text("Export")'
-            ).first
+            # href-scoped: see test_export_yaml_button_exists for why a
+            # plain text match on "Export" is unsafe here.
+            export_button = self.page.locator('a[href$="/export/"]').first
 
             # Wait for download after clicking button
             with self.page.expect_download(timeout=10000) as download_info:
@@ -345,10 +354,9 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.page.wait_for_load_state('networkidle')
 
             # Click Export YAML and wait for download
-            export_button = self.page.locator(
-                'a:has-text("Export YAML"), '
-                'a:has-text("Export")'
-            ).first
+            # href-scoped: see test_export_yaml_button_exists for why a
+            # plain text match on "Export" is unsafe here.
+            export_button = self.page.locator('a[href$="/export/"]').first
 
             with self.page.expect_download(timeout=10000) as download_info:
                 export_button.click()
@@ -395,10 +403,9 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.page.wait_for_load_state('networkidle')
 
             # Click Export YAML and wait for download
-            export_button = self.page.locator(
-                'a:has-text("Export YAML"), '
-                'a:has-text("Export")'
-            ).first
+            # href-scoped: see test_export_yaml_button_exists for why a
+            # plain text match on "Export" is unsafe here.
+            export_button = self.page.locator('a[href$="/export/"]').first
 
             with self.page.expect_download(timeout=10000) as download_info:
                 export_button.click()
@@ -463,10 +470,9 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.page.wait_for_load_state('networkidle')
 
             # Click Export YAML and wait for download
-            export_button = self.page.locator(
-                'a:has-text("Export YAML"), '
-                'a:has-text("Export")'
-            ).first
+            # href-scoped: see test_export_yaml_button_exists for why a
+            # plain text match on "Export" is unsafe here.
+            export_button = self.page.locator('a[href$="/export/"]').first
 
             with self.page.expect_download(timeout=10000) as download_info:
                 export_button.click()
@@ -525,8 +531,11 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             limited_page.click('button[type="submit"]')
             limited_page.wait_for_load_state('networkidle')
 
-            # Try to access export URL directly
-            export_url = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan.pk}/export-yaml/"
+            # Try to access export URL directly. urls.py names this path
+            # 'export/', not 'export-yaml/' -- the old URL 404'd instead of
+            # hitting the permission check at all, so none of the
+            # permission-denied heuristics below could ever match.
+            export_url = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan.pk}/export/"
             limited_page.goto(export_url)
             limited_page.wait_for_load_state('networkidle')
 
