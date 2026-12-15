@@ -499,8 +499,13 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
         plan = self._create_test_plan_with_data()
 
         try:
-            # Create new page and login as limited user
-            limited_page = self.context.new_page()
+            # A new page in self.context would share setUp's already-
+            # authenticated session cookies, so NetBox would redirect this
+            # "login" straight back past the login form -- confirmed live,
+            # that's exactly why the username field never appeared. A
+            # fresh browser context has its own cookie jar.
+            limited_context = self.browser.new_context()
+            limited_page = limited_context.new_page()
             login_url = f"{self.live_server_url}/login/"
             limited_page.goto(login_url)
             limited_page.fill('input[name="username"]', 'limited_export_user')
@@ -526,7 +531,7 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.assertTrue(has_permission_issue,
                            "User without permission should not be able to export")
 
-            limited_page.close()
+            limited_context.close()
 
         finally:
             limited_user.delete()
