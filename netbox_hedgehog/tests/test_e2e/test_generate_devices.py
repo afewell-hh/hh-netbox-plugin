@@ -68,7 +68,13 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
 
         cls.playwright = sync_playwright().start()
         headless = os.environ.get('PLAYWRIGHT_HEADLESS', 'true').lower() == 'true'
-        cls.browser = cls.playwright.chromium.launch(headless=headless)
+        # --disable-dev-shm-usage: the container's default /dev/shm (64MB)
+        # is too small for Chromium's shared memory use; without this flag
+        # the browser process crashes on launch with no catchable exception.
+        cls.browser = cls.playwright.chromium.launch(
+            headless=headless,
+            args=["--disable-dev-shm-usage"],
+        )
         cls.context = cls.browser.new_context()
 
     @classmethod
@@ -542,8 +548,13 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
         plan = self._create_test_plan_with_servers()
 
         try:
-            # Create new page and login as limited user
-            limited_page = self.context.new_page()
+            # A new page in self.context would share setUp's already-
+            # authenticated session cookies, so NetBox would redirect this
+            # "login" straight back past the login form -- confirmed live,
+            # that's exactly why the username field never appeared. A
+            # fresh browser context has its own cookie jar.
+            limited_context = self.browser.new_context()
+            limited_page = limited_context.new_page()
             login_url = f"{self.live_server_url}/login/"
             limited_page.goto(login_url)
             limited_page.fill('input[name="username"]', 'limited_generate_user')
@@ -571,8 +582,8 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
             self.assertTrue(has_permission_denied,
                            "User without permission should see access denied message")
 
-            # Cleanup limited page
-            limited_page.close()
+            # Cleanup limited page/context
+            limited_context.close()
 
         finally:
             limited_user.delete()

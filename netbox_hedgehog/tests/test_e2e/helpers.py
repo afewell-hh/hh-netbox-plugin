@@ -10,7 +10,7 @@ DeviceTypeExtension, BreakoutOption). They do NOT create plan-specific objects
 require a TopologyPlan which each test creates individually.
 """
 
-from dcim.models import DeviceType, Manufacturer
+from dcim.models import Device, DeviceType, Manufacturer
 from netbox_hedgehog.models.topology_planning import (
     DeviceTypeExtension,
     BreakoutOption,
@@ -61,11 +61,22 @@ def create_test_device_type_extension(switch_type):
     Returns:
         DeviceTypeExtension instance
     """
-    switch_ext, _ = DeviceTypeExtension.objects.get_or_create(
+    # update_or_create, not get_or_create: StaticLiveServerTestCase uses
+    # TransactionTestCase semantics (real connections for the live server
+    # thread), so this row can survive across test runs under --keepdb
+    # rather than rolling back. A stale row from before this field existed
+    # would otherwise keep failing export with a missing profile name
+    # forever, since get_or_create's defaults= only apply on first creation.
+    switch_ext, _ = DeviceTypeExtension.objects.update_or_create(
         device_type=switch_type,
         defaults={
             'mclag_capable': False,
-            'hedgehog_roles': ['spine', 'server-leaf']
+            'hedgehog_roles': ['spine', 'server-leaf'],
+            # YAML generation (TopologyPlanExportView) rejects a switch
+            # whose DeviceTypeExtension has no hedgehog_profile_name --
+            # confirmed live via a direct repro against generate_all() +
+            # the export view. Needs to be a real profile slug.
+            'hedgehog_profile_name': 'celestica-ds5000',
         }
     )
     return switch_ext
@@ -168,7 +179,12 @@ def cleanup_base_test_data():
     Call this in tearDown or tearDownClass to remove test data.
     Deletes in reverse order of dependencies.
     """
-    # Delete in reverse order of dependencies
+    # Delete in reverse order of dependencies. Devices first: any test that
+    # actually runs DeviceGenerator against this reference data (rather than
+    # just creating plan records) leaves real Device rows pointing at these
+    # DeviceTypes via a protected FK -- plan.delete() does not cascade to
+    # them, since Device isn't FK'd to TopologyPlan.
+    Device.objects.filter(device_type__slug__startswith='e2e-test-').delete()
     BreakoutOption.objects.filter(breakout_id='e2e-test-4x200g').delete()
     DeviceTypeExtension.objects.filter(device_type__slug__startswith='e2e-test-').delete()
     DeviceType.objects.filter(slug__startswith='e2e-test-').delete()

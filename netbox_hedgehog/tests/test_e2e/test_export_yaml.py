@@ -79,6 +79,10 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
         cls.browser = cls.playwright.chromium.launch(
             headless=headless,
             downloads_path=str(cls.download_dir),
+            # The container's default /dev/shm (64MB) is too small for
+            # Chromium's shared memory use; without this flag the browser
+            # process crashes on launch with no Python-catchable exception.
+            args=["--disable-dev-shm-usage"],
         )
 
         # Create context with download handling
@@ -196,6 +200,14 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            # Required for DeviceGenerator.generate_all()'s preflight port
+            # allocation (now exercised directly by this helper, below) --
+            # confirmed against test_unified_generate_update.py's working
+            # fixture. port_spec has no default and breakout_option, while
+            # nullable in the DB, is required for port allocation to
+            # actually succeed.
+            port_spec='1-48',
+            breakout_option=self.test_data['breakout'],
         )
 
         # Create server connection
@@ -212,6 +224,18 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             nic=get_test_server_nic(server_class),
             port_index=0,
         )
+
+        # The Export YAML button only renders as a real <a> once
+        # generation_state.status == 'generated' (topologyplan.html);
+        # before that it's a disabled <button> the export tests' selector
+        # can never match. Generate synchronously via the same direct path
+        # test_unified_generate_update.py uses, rather than driving the
+        # Generate Devices modal through the UI -- these tests are about
+        # export, not generation.
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+        from netbox_hedgehog.utils.topology_calculations import update_plan_calculations
+        update_plan_calculations(plan)
+        DeviceGenerator(plan).generate_all()
 
         return plan
 
@@ -237,9 +261,11 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.page.wait_for_load_state('networkidle')
 
             # Verify Export YAML button exists
+            # href-scoped: a plain text match on "Export" also matches the
+            # top-nav user menu when the test username contains "export"
+            # (e.g. e2e_export_test_user) -- confirmed live.
             export_button = self.page.locator(
-                'a:has-text("Export YAML"), '
-                'a:has-text("Export"), '
+                'a[href$="/export/"], '
                 'button:has-text("Export YAML")'
             ).first
 
@@ -277,10 +303,9 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.page.wait_for_load_state('networkidle')
 
             # Find Export YAML button
-            export_button = self.page.locator(
-                'a:has-text("Export YAML"), '
-                'a:has-text("Export")'
-            ).first
+            # href-scoped: see test_export_yaml_button_exists for why a
+            # plain text match on "Export" is unsafe here.
+            export_button = self.page.locator('a[href$="/export/"]').first
 
             # Wait for download after clicking button
             with self.page.expect_download(timeout=10000) as download_info:
@@ -329,10 +354,9 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.page.wait_for_load_state('networkidle')
 
             # Click Export YAML and wait for download
-            export_button = self.page.locator(
-                'a:has-text("Export YAML"), '
-                'a:has-text("Export")'
-            ).first
+            # href-scoped: see test_export_yaml_button_exists for why a
+            # plain text match on "Export" is unsafe here.
+            export_button = self.page.locator('a[href$="/export/"]').first
 
             with self.page.expect_download(timeout=10000) as download_info:
                 export_button.click()
@@ -379,10 +403,9 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.page.wait_for_load_state('networkidle')
 
             # Click Export YAML and wait for download
-            export_button = self.page.locator(
-                'a:has-text("Export YAML"), '
-                'a:has-text("Export")'
-            ).first
+            # href-scoped: see test_export_yaml_button_exists for why a
+            # plain text match on "Export" is unsafe here.
+            export_button = self.page.locator('a[href$="/export/"]').first
 
             with self.page.expect_download(timeout=10000) as download_info:
                 export_button.click()
@@ -447,10 +470,9 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.page.wait_for_load_state('networkidle')
 
             # Click Export YAML and wait for download
-            export_button = self.page.locator(
-                'a:has-text("Export YAML"), '
-                'a:has-text("Export")'
-            ).first
+            # href-scoped: see test_export_yaml_button_exists for why a
+            # plain text match on "Export" is unsafe here.
+            export_button = self.page.locator('a[href$="/export/"]').first
 
             with self.page.expect_download(timeout=10000) as download_info:
                 export_button.click()
@@ -495,8 +517,13 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
         plan = self._create_test_plan_with_data()
 
         try:
-            # Create new page and login as limited user
-            limited_page = self.context.new_page()
+            # A new page in self.context would share setUp's already-
+            # authenticated session cookies, so NetBox would redirect this
+            # "login" straight back past the login form -- confirmed live,
+            # that's exactly why the username field never appeared. A
+            # fresh browser context has its own cookie jar.
+            limited_context = self.browser.new_context()
+            limited_page = limited_context.new_page()
             login_url = f"{self.live_server_url}/login/"
             limited_page.goto(login_url)
             limited_page.fill('input[name="username"]', 'limited_export_user')
@@ -504,8 +531,11 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             limited_page.click('button[type="submit"]')
             limited_page.wait_for_load_state('networkidle')
 
-            # Try to access export URL directly
-            export_url = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan.pk}/export-yaml/"
+            # Try to access export URL directly. urls.py names this path
+            # 'export/', not 'export-yaml/' -- the old URL 404'd instead of
+            # hitting the permission check at all, so none of the
+            # permission-denied heuristics below could ever match.
+            export_url = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan.pk}/export/"
             limited_page.goto(export_url)
             limited_page.wait_for_load_state('networkidle')
 
@@ -522,7 +552,7 @@ class ExportYAMLE2ETestCase(StaticLiveServerTestCase):
             self.assertTrue(has_permission_issue,
                            "User without permission should not be able to export")
 
-            limited_page.close()
+            limited_context.close()
 
         finally:
             limited_user.delete()

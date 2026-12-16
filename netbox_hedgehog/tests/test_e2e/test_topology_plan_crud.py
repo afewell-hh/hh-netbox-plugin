@@ -68,7 +68,13 @@ class TopologyPlanCRUDE2ETestCase(StaticLiveServerTestCase):
 
         cls.playwright = sync_playwright().start()
         headless = os.environ.get('PLAYWRIGHT_HEADLESS', 'true').lower() == 'true'
-        cls.browser = cls.playwright.chromium.launch(headless=headless)
+        # --disable-dev-shm-usage: the container's default /dev/shm (64MB)
+        # is too small for Chromium's shared memory use; without this flag
+        # the browser process crashes on launch with no catchable exception.
+        cls.browser = cls.playwright.chromium.launch(
+            headless=headless,
+            args=["--disable-dev-shm-usage"],
+        )
         cls.context = cls.browser.new_context()
 
     @classmethod
@@ -182,7 +188,7 @@ class TopologyPlanCRUDE2ETestCase(StaticLiveServerTestCase):
         self.assertIn('/topology-plans/', current_url)
 
         # Click Add Topology Plan button
-        add_button = self.page.locator('a:has-text("Add Topology Plan"), a:has-text("Add")').first
+        add_button = self.page.locator('a[href*="/topology-plans/add/"]').first
         add_button.click()
         self.page.wait_for_load_state('networkidle')
 
@@ -228,7 +234,7 @@ class TopologyPlanCRUDE2ETestCase(StaticLiveServerTestCase):
         self._navigate_to_topology_plans()
 
         # Click Add button
-        add_button = self.page.locator('a:has-text("Add Topology Plan"), a:has-text("Add")').first
+        add_button = self.page.locator('a[href*="/topology-plans/add/"]').first
         add_button.click()
         self.page.wait_for_load_state('networkidle')
 
@@ -280,7 +286,7 @@ class TopologyPlanCRUDE2ETestCase(StaticLiveServerTestCase):
         self.assertIn('topology plan', page_content)
 
         # Verify Add button exists (permission-dependent)
-        add_button = self.page.locator('a:has-text("Add Topology Plan"), a:has-text("Add")').first
+        add_button = self.page.locator('a[href*="/topology-plans/add/"]').first
         # Just check if button exists (may not be visible without permissions)
         button_count = add_button.count()
         self.assertGreaterEqual(button_count, 0,
@@ -371,8 +377,10 @@ class TopologyPlanCRUDE2ETestCase(StaticLiveServerTestCase):
             customer_field.fill('')
             customer_field.fill('Updated Customer')
 
-            # Submit form
-            submit_button = self.page.locator('button[type="submit"]:has-text("Update")').first
+            # Submit form. NetBox's generic edit form (object_edit.html) labels
+            # the submit button "Save" for an existing object, not "Update" --
+            # confirmed against the installed NetBox 4.4.8 template.
+            submit_button = self.page.locator('button[type="submit"]:has-text("Save")').first
             submit_button.click()
             self.page.wait_for_load_state('networkidle')
             time.sleep(0.5)
@@ -424,17 +432,18 @@ class TopologyPlanCRUDE2ETestCase(StaticLiveServerTestCase):
             self.page.goto(detail_url)
             self.page.wait_for_load_state('networkidle')
 
-            # Click Delete button
+            # NetBox's Delete button (buttons/delete.html) is an htmx
+            # trigger (href="#", hx-get) that swaps the confirmation form
+            # into an on-page modal -- it never navigates the browser, so
+            # the URL stays on the detail page. Confirmed against the
+            # installed NetBox 4.4.8 template. Wait for the modal's own
+            # confirm button instead of a URL change.
             delete_button = self.page.locator('a:has-text("Delete"), button:has-text("Delete")').first
             delete_button.click()
-            self.page.wait_for_load_state('networkidle')
 
-            # Verify we're on the delete confirmation page
-            current_url = self.page.url
-            self.assertIn('/delete/', current_url)
-
-            # Confirm deletion
+            # Confirm deletion inside the modal (htmx/delete_form.html)
             confirm_button = self.page.locator('button[type="submit"]:has-text("Delete"), input[type="submit"][value*="Delete"]').first
+            confirm_button.wait_for(state='visible')
             confirm_button.click()
             self.page.wait_for_load_state('networkidle')
             time.sleep(0.5)
@@ -509,8 +518,13 @@ class TopologyPlanCRUDE2ETestCase(StaticLiveServerTestCase):
             is_superuser=False
         )
 
-        # Create a new browser page and login as limited user
-        limited_page = self.context.new_page()
+        # A new page in self.context would share setUp's already-
+        # authenticated session cookies, so NetBox would redirect this
+        # "login" straight back past the login form -- confirmed live,
+        # that's exactly why the username field never appeared. A fresh
+        # browser context has its own cookie jar.
+        limited_context = self.browser.new_context()
+        limited_page = limited_context.new_page()
 
         try:
             # Login as limited user
@@ -535,7 +549,7 @@ class TopologyPlanCRUDE2ETestCase(StaticLiveServerTestCase):
                 limited_page.wait_for_load_state('networkidle')
 
                 # Verify Add button is NOT visible or doesn't exist
-                add_button = limited_page.locator('a:has-text("Add Topology Plan"), a:has-text("Add")').first
+                add_button = limited_page.locator('a[href*="/topology-plans/add/"]').first
                 button_count = add_button.count()
 
                 # User without add permission shouldn't see Add button
@@ -544,5 +558,5 @@ class TopologyPlanCRUDE2ETestCase(StaticLiveServerTestCase):
 
         finally:
             # Cleanup
-            limited_page.close()
+            limited_context.close()
             limited_user.delete()
