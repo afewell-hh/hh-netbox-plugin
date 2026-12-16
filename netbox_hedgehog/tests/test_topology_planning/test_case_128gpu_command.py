@@ -3,8 +3,9 @@ Integration tests for setup_case_128gpu_odd_ports management command.
 """
 
 import yaml
+import zipfile
 
-from io import StringIO
+from io import BytesIO, StringIO
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -352,7 +353,24 @@ class Case128GpuYamlExportTestCase(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-        documents = list(yaml.safe_load_all(response.content.decode("utf-8")))
+        # TopologyPlanExportView zips the export when a plan has more than
+        # one managed fabric (DIET-139) -- the 128-GPU case has frontend,
+        # backend and oob-mgmt, so it always takes this branch. Confirmed
+        # live: naively decoding the response as UTF-8 text raised
+        # UnicodeDecodeError, because the content is a real ZIP archive.
+        if response.get("Content-Type") == "application/zip":
+            yaml_texts = []
+            with zipfile.ZipFile(BytesIO(response.content)) as archive:
+                for name in archive.namelist():
+                    yaml_texts.append(archive.read(name).decode("utf-8"))
+        else:
+            yaml_texts = [response.content.decode("utf-8")]
+
+        documents = [
+            doc
+            for yaml_text in yaml_texts
+            for doc in yaml.safe_load_all(yaml_text)
+        ]
         switch_docs = [
             doc for doc in documents
             if doc and doc.get("kind") == "Switch"
