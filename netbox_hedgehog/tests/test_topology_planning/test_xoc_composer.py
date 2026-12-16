@@ -5,6 +5,7 @@ from django.test import SimpleTestCase
 from netbox_hedgehog.services.xoc_composer import (
     CompositionError,
     LeafProjection,
+    compose_wiring_documents,
     compose_xoc3712,
     compose_shared_spines,
     leaf_projections_from_inventory,
@@ -94,3 +95,56 @@ class XOC3712ComposerTests(SimpleTestCase):
 
         self.assertEqual([leaf.qualified_name for leaf in leaves], ["opg512-1--fe-leaf-01"])
         self.assertEqual(leaves[0].reserved_uplinks, tuple(f"E1/{port}" for port in range(33, 65)))
+
+
+class ComposeWiringDocumentsDedupTests(SimpleTestCase):
+    """compose_wiring_documents() merges per-domain per-fabric HNP exports.
+
+    Every domain's export carries its own copy of the "always emit one
+    default" singleton CRDs (VLANNamespace, IPv4Namespace and -- as of the
+    Fabric CRD fix -- Fabric). Composing N domains without deduplicating
+    them would produce N identical copies of each: duplicate resource
+    identities that fail hhfab validation. A code-review finding on the
+    Fabric CRD PR caught that this composer only deduplicated the two
+    namespace kinds and appended every Fabric unchanged.
+    """
+
+    @staticmethod
+    def _namespace_doc(kind):
+        return {
+            "apiVersion": "wiring.githedgehog.com/v1beta1" if kind == "VLANNamespace" else "vpc.githedgehog.com/v1beta1",
+            "kind": kind,
+            "metadata": {"name": "default", "namespace": "default"},
+            "spec": {},
+        }
+
+    @staticmethod
+    def _fabric_doc():
+        return {
+            "apiVersion": "wiring.githedgehog.com/v1beta1",
+            "kind": "Fabric",
+            "metadata": {"name": "default", "namespace": "default"},
+            "spec": {
+                "leafASNStart": 65100,
+                "leafASNEnd": 65200,
+                "domains": {"default": {"spineASN": 65000, "gatewayASN": 65001}},
+            },
+        }
+
+    def test_fabric_deduplicated_like_namespaces_across_domains(self):
+        per_domain_docs = [
+            self._namespace_doc("VLANNamespace"),
+            self._namespace_doc("IPv4Namespace"),
+            self._fabric_doc(),
+        ]
+        domains = [
+            ("opg512-1", list(per_domain_docs)),
+            ("opg512-2", list(per_domain_docs)),
+        ]
+
+        composed = compose_wiring_documents(domains, fabric="frontend", spine_count=1)
+
+        for kind in ("VLANNamespace", "IPv4Namespace", "Fabric"):
+            matches = [doc for doc in composed if doc.get("kind") == kind]
+            self.assertEqual(len(matches), 1,
+                              f"Composed output must contain exactly one {kind}, got {len(matches)}")

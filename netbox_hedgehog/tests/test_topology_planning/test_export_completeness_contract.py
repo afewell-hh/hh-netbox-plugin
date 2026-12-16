@@ -433,6 +433,35 @@ class ExportCompletenessContractTestCase(TestCase):
         self.assertIn('IPv4Namespace', kinds,
                       "IPv4Namespace CRD must always be present in export")
 
+    def test_fabric_crd_always_present(self):
+        """A Fabric CRD is always emitted.
+
+        Every Switch CRD this generator produces omits spec.fabric, which
+        hhfab v0.51+ treats as an implicit reference to a Fabric named
+        "default" -- without a matching Fabric object, `hhfab validate`
+        fails at hydration with "fabric default not found" (confirmed
+        against the installed hhfab v0.51.4 binary and the real 128-GPU
+        case).
+        """
+        docs = list(yaml.safe_load_all(self._yaml_content()))
+        fabrics = [d for d in docs if isinstance(d, dict) and d.get('kind') == 'Fabric']
+        self.assertEqual(len(fabrics), 1,
+                          "Exactly one Fabric CRD must be present in export")
+        fabric = fabrics[0]
+        self.assertEqual(fabric['metadata']['name'], 'default')
+
+        # A zero-length (omitted) leaf ASN range is schema-valid but fails
+        # hydration for every switch hhfab auto-assigns an ASN to: "leaf
+        # <name> ASN 1 is not in the fabric default leaf ASN range 0-0".
+        spec = fabric['spec']
+        self.assertGreater(spec['leafASNEnd'], spec['leafASNStart'],
+                            "Fabric leaf ASN range must be non-empty, or hhfab "
+                            "hydration rejects every switch's auto-assigned ASN")
+
+        # FabricSpec.Domains requires at least one entry.
+        self.assertGreaterEqual(len(spec['domains']), 1,
+                                 "Fabric must declare at least one domain")
+
     def test_switch_crd_count_matches_db_inventory(self):
         """Switch CRD count == managed-fabric switch device count in DB."""
         from netbox_hedgehog.choices import FabricTypeChoices
@@ -480,7 +509,7 @@ class ExportCompletenessContractTestCase(TestCase):
         """Export only emits expected CRD kinds (no unexpected kind leakage)."""
         known_kinds = {
             'Switch', 'Server', 'Connection',
-            'VLANNamespace', 'IPv4Namespace', 'SwitchGroup',
+            'VLANNamespace', 'IPv4Namespace', 'SwitchGroup', 'Fabric',
         }
         kinds = self._kinds()
         for kind in kinds:
