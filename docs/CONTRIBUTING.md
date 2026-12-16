@@ -54,6 +54,36 @@ prioritize tests that validate real UX flows over isolated unit tests.
   imply reconfiguration.
 - These are project workflow expectations, not claims of runtime enforcement.
 
+### Current-state handoff (lead)
+A long-running program thread accumulates history a fresh worker should not have to
+replay. The lead maintains one current-state comment per active task or program thread
+(not a new doc) stating: the current revision and objective, links to the accepted
+contract decisions, the remaining decision or defect, which paths and environment the
+task owns, which existing evidence still applies, and what must be demonstrated next.
+Point workers at that comment and the relevant source; do not require reconstruction
+from the full thread.
+
+### Parallel work
+This codebase has real coupling: topology calculation, device/interface/cable
+generation, and wiring/BOM export read each other's output, so splitting one coupled
+change across workers usually creates reconciliation work rather than saving time.
+Before splitting work:
+- Settle the shared contract (inputs, outputs, acceptance criteria) first. Do not start
+  parallel implementation against an undecided interface.
+- Prefer splitting implementation from independent acceptance work (test/fixture
+  authoring, defect verification) over splitting one coupled pipeline stage across
+  workers. The acceptance worker's expected results come from the requirements and any
+  worked example, not from the implementation worker's output.
+- Migrations touching the same models need an explicit, stated order; different
+  filenames do not resolve a shared-model dependency.
+- State which CI tier a task's tests run in. `ci-diet-tests.yml`'s PR regression tier
+  uses an explicit test-label list; adding or renaming a test file does not add it to
+  that tier. Say in the handoff whether new or changed tests are included in the PR
+  tier, the full regression sweep, or a stated manual run only.
+- Reuse the environment-isolation recipe in
+  [#642](https://github.com/afewell-hh/hh-netbox-plugin/issues/642) (separate worktree,
+  Compose project, database, volumes and ports per task) instead of inventing a new one.
+
 ### Source worker handoff
 Return the exact base and head, the diff limited to allowed paths, a per-criterion
 handoff, checks performed / denied / unrun, documentation updated, and known limits.
@@ -191,6 +221,11 @@ scripts/run_diet_tests.sh \
 
 **Rule:** `--parallel` is for green targeted runs only. The full regression sweep must stay
 sequential so failure tracebacks can be captured reliably.
+
+Capture stdout and stderr together (`2>&1`) when redirecting a full-regression run to a
+log or CI artifact. `unittest` writes failure tracebacks to stderr; a stdout-only
+redirect can produce a log that looks complete while omitting the evidence a failure
+needs.
 
 The suite size and runtime change over time and are not recorded here. Use `--timing` and
 `--durations` output from an actual run as evidence, and state in reports which tests were
