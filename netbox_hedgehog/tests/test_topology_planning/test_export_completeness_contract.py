@@ -17,6 +17,7 @@ and requires a fully generated plan; it is excluded from standard CI runs.
 """
 
 import textwrap
+from types import SimpleNamespace
 
 import yaml
 from django.core.management import call_command
@@ -46,7 +47,7 @@ from netbox_hedgehog.models.topology_planning import (
     TopologyPlan,
 )
 from netbox_hedgehog.services.device_generator import DeviceGenerator
-from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
+from netbox_hedgehog.services.yaml_generator import YAMLGenerator, generate_yaml_for_plan
 
 
 # ---------------------------------------------------------------------------
@@ -602,6 +603,63 @@ class UC128GPUExportCompletenessTestCase(TestCase):
         content2 = self._yaml_content()
         self.assertEqual(content1, content2,
                          "128GPU export must be reproducible (deterministic YAML)")
+
+
+# ---------------------------------------------------------------------------
+# Connection CRD name truncation must not collide (issue #776)
+# ---------------------------------------------------------------------------
+
+class UnbundledConnectionNameTruncationTestCase(TestCase):
+    """_create_unbundled_crd() truncation must preserve uniqueness.
+
+    hhfab rejects Connection CRD names over 62 characters -- confirmed
+    live against the real 128-GPU case, which has several connections
+    whose (sanitized server + interface + "--unbundled--" + switch) name
+    exceeds that limit. The original fix just blindly truncated the
+    whole string from the right, which -- for any two connections whose
+    names share a long common prefix (e.g. two switches both named
+    "be-rail-leaf-NN-..." differing only near the end) -- truncates both
+    to the exact same string: a silent, duplicate-resource-name
+    collision, not just a cosmetic length violation.
+    """
+
+    @staticmethod
+    def _link(server_name, server_iface_name, switch_pk, switch_name):
+        return {
+            'server_device': SimpleNamespace(pk=1, name=server_name),
+            'server_iface': SimpleNamespace(pk=1, name=server_iface_name),
+            'switch_device': SimpleNamespace(pk=switch_pk, name=switch_name),
+            'switch_iface': SimpleNamespace(pk=1, name='E1/1'),
+        }
+
+    def test_long_shared_prefix_names_truncate_to_distinct_crd_names(self):
+        # YAMLGenerator.__init__ dereferences self.plan.pk unconditionally
+        # (_plan_devices()); a real (even empty) plan is simplest here --
+        # _create_unbundled_crd() itself never queries the DB.
+        plan = TopologyPlan.objects.create(name='Truncation Test Plan')
+        generator = YAMLGenerator(plan=plan)
+        server_name = 'gpu-with-backend-very-long-server-001'
+        server_iface_name = 'be-rail-0-port0'
+
+        crd_a = generator._create_unbundled_crd(self._link(
+            server_name, server_iface_name, 1,
+            'be-rail-leaf-01-with-a-very-long-descriptive-suffix',
+        ))
+        crd_b = generator._create_unbundled_crd(self._link(
+            server_name, server_iface_name, 2,
+            'be-rail-leaf-02-with-a-very-long-descriptive-suffix',
+        ))
+
+        name_a = crd_a['metadata']['name']
+        name_b = crd_b['metadata']['name']
+
+        self.assertLessEqual(len(name_a), 62)
+        self.assertLessEqual(len(name_b), 62)
+        self.assertNotEqual(
+            name_a, name_b,
+            "Truncating two long names sharing a common prefix must not collide "
+            "into the same Connection CRD name",
+        )
 
 
 # ---------------------------------------------------------------------------
