@@ -15,6 +15,12 @@ from collections import defaultdict
 
 _LOW_SPEED_THRESHOLD_GBPS = 100
 _PORT_CAPABILITY_CACHE: Dict[str, Dict[str, Dict[str, Any]]] = {}
+
+# hhfab's own resource-name validation rejects names over 62 characters --
+# one less than the DNS-1123 label standard's 63 -- confirmed live against
+# the installed hhfab v0.51.4 binary: "invalid resource name: name ... is
+# too long, must be <= 62 characters" (issue #776).
+_MAX_CRD_NAME_LENGTH = 62
 from django.core.exceptions import ValidationError
 from dcim.models import Cable, Interface, Device
 
@@ -362,8 +368,18 @@ class YAMLGenerator:
         server_part = self._sanitize_name(f"{server_device.name}-{server_iface.name}")
         switch_part = self._sanitize_name(switch_device.name)
         crd_name = f"{server_part}--unbundled--{switch_part}"
-        if len(crd_name) > 63:
-            crd_name = crd_name[:63].rstrip('-')
+        if len(crd_name) > _MAX_CRD_NAME_LENGTH:
+            # Blind right-truncation risks silently colliding different
+            # connections that share a long common prefix -- e.g. many
+            # switches named "be-rail-leaf-NN" differ only in the trailing
+            # digits truncation would cut away first (confirmed live: this
+            # is exactly the shape of name hhfab rejected for being too
+            # long in the first place). Append a short content hash of the
+            # untruncated name so uniqueness survives truncation even when
+            # human-readability doesn't.
+            digest = hashlib.sha256(crd_name.encode()).hexdigest()[:8]
+            max_base = _MAX_CRD_NAME_LENGTH - len(digest) - 1
+            crd_name = f"{crd_name[:max_base].rstrip('-')}-{digest}"
 
         return {
             'apiVersion': 'wiring.githedgehog.com/v1beta1',
@@ -838,9 +854,10 @@ class YAMLGenerator:
         # Remove leading/trailing hyphens
         sanitized = sanitized.strip('-')
 
-        # Truncate to 63 characters
-        if len(sanitized) > 63:
-            sanitized = sanitized[:63].rstrip('-')
+        # Truncate to the real hhfab resource-name limit (see
+        # _MAX_CRD_NAME_LENGTH), not the nominal DNS-1123 label max.
+        if len(sanitized) > _MAX_CRD_NAME_LENGTH:
+            sanitized = sanitized[:_MAX_CRD_NAME_LENGTH].rstrip('-')
 
         return sanitized
 
@@ -879,10 +896,10 @@ class YAMLGenerator:
         suffix = str(device.pk)
         unique_name = f"{sanitized}-{suffix}"
 
-        # Truncate if needed (max 63 chars for DNS label)
-        if len(unique_name) > 63:
+        # Truncate if needed (see _MAX_CRD_NAME_LENGTH)
+        if len(unique_name) > _MAX_CRD_NAME_LENGTH:
             # Keep suffix intact, truncate base
-            max_base = 63 - len(suffix) - 1  # -1 for hyphen
+            max_base = _MAX_CRD_NAME_LENGTH - len(suffix) - 1  # -1 for hyphen
             unique_name = f"{sanitized[:max_base]}-{suffix}"
 
         existing_names.add(unique_name)
