@@ -25,7 +25,7 @@ from django.core.exceptions import ValidationError
 from dcim.models import Cable, Interface, Device
 
 from ..models.topology_planning import TopologyPlan, DeviceTypeExtension
-from ..choices import FabricClassChoices
+from ..choices import FabricClassChoices, ConnectionTypeChoices
 from ._fabric_utils import (
     _device_fabric_class,
     _is_legacy_managed_switch_without_fabric,
@@ -1445,7 +1445,7 @@ class YAMLGenerator:
 
         # Classify cables by zone and topology
         mclag_domain_links = defaultdict(lambda: {'peer': [], 'session': []})  # (sw1, sw2) -> {peer: [...], session: [...]}
-        server_links = defaultdict(list)  # server_device -> [link_data]
+        server_links = defaultdict(list)  # (server_device, connection_id) -> [link_data]
         fabric_links_by_pair = defaultdict(list)  # (leaf, spine) -> [link_data]
         mesh_links_by_pair = defaultdict(list)  # (switch_a, switch_b) -> [link_data]
         unbundled_crds = []
@@ -1518,10 +1518,19 @@ class YAMLGenerator:
                     else:
                         continue  # surrogate on wrong zone, server↔surrogate, etc.
 
-                    server_links[server_device].append({
+                    # Group by (server, connection_id) -- not just server --
+                    # so two distinct PlanServerConnections on the same server
+                    # that happen to land on the same switch are never merged
+                    # into one bundled/mclag/eslag CRD. Cables predating this
+                    # field (or hand-built in tests) carry '' and fall back to
+                    # the old server-only grouping, unchanged.
+                    connection_id = cable.custom_field_data.get('hedgehog_connection_id', '') or ''
+                    declared_conn_type = cable.custom_field_data.get('hedgehog_conn_type', '') or ''
+                    server_links[(server_device, connection_id)].append({
                         'server_iface': server_iface,
                         'switch_device': switch_device,
-                        'switch_iface': switch_iface
+                        'switch_iface': switch_iface,
+                        'conn_type': declared_conn_type,
                     })
 
                 elif zone == 'oob':
@@ -1571,8 +1580,25 @@ class YAMLGenerator:
 
         # Generate server connection CRDs (mclag/eslag/bundled/unbundled)
         server_conn_crds = []
-        for server_device, links in server_links.items():
-            if len(links) == 1:
+        for (server_device, _connection_id), links in server_links.items():
+            declared_conn_type = links[0].get('conn_type', '')
+
+            if declared_conn_type == ConnectionTypeChoices.UNBUNDLED:
+                # Explicit unbundled intent always wins, even when every port
+                # of this connection happens to land on the same switch
+                # instance (e.g. distribution=same_switch, or alternating
+                # with only one calculated switch). Placement on a shared
+                # switch does not imply the operator wants an LACP bond --
+                # only hedgehog_conn_type=bundled/mclag/eslag does.
+                for ld in links:
+                    server_conn_crds.append(self._create_unbundled_crd({
+                        'server_device': server_device,
+                        'server_iface': ld['server_iface'],
+                        'switch_device': ld['switch_device'],
+                        'switch_iface': ld['switch_iface'],
+                    }))
+
+            elif len(links) == 1:
                 # Single link → unbundled (should be rare with zone='server')
                 link_data = links[0]
                 server_conn_crds.append(self._create_unbundled_crd({

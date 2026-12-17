@@ -561,12 +561,7 @@ class YAMLExportBreakoutNamingTestCase(YAMLExportTestBase):
         documents = list(yaml.safe_load_all(content))
         connection_crds = [doc for doc in documents if doc and doc.get('kind') == 'Connection']
 
-        # Extract switch port names. This fixture wires 2 ports per server
-        # via distribution=same_switch, which yaml_generator correctly
-        # groups into a single 'bundled' (LACP) CRD rather than 2
-        # 'unbundled' ones (DIET-139/#151) -- both shapes are checked so
-        # this test's actual subject (breakout suffix formatting) isn't
-        # coupled to which CRD type the fixture's topology produces.
+        # Extract switch port names
         switch_ports = []
         for crd in connection_crds:
             spec = crd.get('spec', {})
@@ -575,11 +570,6 @@ class YAMLExportBreakoutNamingTestCase(YAMLExportTestBase):
                 switch_port = link.get('switch', {}).get('port', '')
                 if switch_port:
                     switch_ports.append(switch_port)
-            elif 'bundled' in spec:
-                for link in spec['bundled'].get('links', []):
-                    switch_port = link.get('switch', {}).get('port', '')
-                    if switch_port:
-                        switch_ports.append(switch_port)
 
         # Verify at least some ports have breakout suffixes
         breakout_ports = [p for p in switch_ports if p.count('/') >= 2]  # E1/x/y format
@@ -625,25 +615,18 @@ class YAMLExportBreakoutNamingTestCase(YAMLExportTestBase):
         documents = list(yaml.safe_load_all(content))
         connection_crds = [doc for doc in documents if doc and doc.get('kind') == 'Connection']
 
-        # Extract switch port names from YAML (strip device name prefix).
-        # This fixture's 2-port same-switch connection yields a 'bundled'
-        # CRD, not 'unbundled' (see test_yaml_includes_breakout_suffixes),
-        # so both shapes are checked here too.
+        # Extract switch port names from YAML (strip device name prefix)
         yaml_port_names = set()
-
-        def _add_port(switch_port):
-            if switch_port:
-                # Format: device-name/E1/x/y -> E1/x/y
-                yaml_port_names.add('/'.join(switch_port.split('/')[1:]))
-
         for crd in connection_crds:
             spec = crd.get('spec', {})
             if 'unbundled' in spec:
                 link = spec['unbundled'].get('link', {})
-                _add_port(link.get('switch', {}).get('port', ''))
-            elif 'bundled' in spec:
-                for link in spec['bundled'].get('links', []):
-                    _add_port(link.get('switch', {}).get('port', ''))
+                switch_port = link.get('switch', {}).get('port', '')
+                if switch_port:
+                    # Extract just the interface name (after device name)
+                    # Format: device-name/E1/x/y -> E1/x/y
+                    port_name = '/'.join(switch_port.split('/')[1:])
+                    yaml_port_names.add(port_name)
 
         # Verify all YAML ports exist in NetBox inventory
         for yaml_port in yaml_port_names:

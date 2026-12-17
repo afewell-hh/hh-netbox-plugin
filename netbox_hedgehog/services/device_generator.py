@@ -855,6 +855,17 @@ class DeviceGenerator:
                             # every server cable silently falls back to a plain
                             # unbundled CRD regardless of redundancy_type.
                             'hedgehog_zone': zone.zone_type,
+                            # Carry the declared connection identity and type
+                            # through to export so yaml_generator can (a) keep
+                            # distinct PlanServerConnections on the same server
+                            # from being merged just because they share a
+                            # switch, and (b) honor an explicitly 'unbundled'
+                            # connection even when its ports happen to land on
+                            # the same switch instance, instead of silently
+                            # upgrading it to a bundled/LACP CRD based on
+                            # topology alone.
+                            'hedgehog_connection_id': connection_def.connection_id,
+                            'hedgehog_conn_type': connection_def.hedgehog_conn_type,
                         }
                         cable.save()
                         cables.append(cable)
