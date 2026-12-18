@@ -399,14 +399,17 @@ class PipelineHappyPathTestCase(_PipelineBase):
 # Test class 2: hhfab unavailable path
 # ---------------------------------------------------------------------------
     @unittest.skipUnless(hhfab.is_hhfab_available(), "hhfab not installed")
-    def test_pipeline_without_fabric_input_fails_natively(self):
+    def test_pipeline_without_fabric_input_passes_on_built_in_default(self):
+        """Since issue #777, every export embeds a built-in default Fabric CRD
+        wide enough for the 128-GPU case (175 devices), so the pipeline no
+        longer needs --fabric-config to pass native validation -- that flag
+        now exists to override the default's ASN range, not to supply a
+        Fabric the exported wiring otherwise lacks."""
         with tempfile.TemporaryDirectory() as directory:
             out = StringIO()
-            with self.assertRaisesMessage(CommandError, 'Pipeline FAILED'):
-                call_command('validate_case_128gpu_pipeline', '--skip-setup',
-                             '--output-dir', directory, stdout=out)
-        self.assertIn('fabric default not found', out.getvalue())
-        self.assertNotIn('[PASS] Pipeline complete', out.getvalue())
+            call_command('validate_case_128gpu_pipeline', '--skip-setup',
+                         '--output-dir', directory, stdout=out)
+        self.assertIn('[PASS] Pipeline complete', out.getvalue())
 
 
 class PipelineHHFabUnavailableTestCase(_PipelineBase):
@@ -602,7 +605,14 @@ class PipelineFabricInputTestCase(TestCase):
 
 class PipelineExplicitContextHandoffTestCase(_PipelineBase):
     def test_every_native_artifact_receives_original_context(self):
+        """Every exported artifact (full + each split fabric) embeds the same
+        supplied Fabric context as its own Fabric CRD (issue #781 Finding C:
+        one mechanism decides Fabric content, not a separate per-validation-call
+        sidecar), so hhfab validates each artifact standalone with no second
+        file required."""
+        import yaml
         context = CI_FABRIC_PATH.read_bytes().replace(b'\n', b'\r\n')
+        expected_fabric = yaml.safe_load(context)
         with tempfile.TemporaryDirectory() as directory:
             context_path = Path(directory) / 'context.yaml'
             context_path.write_bytes(context)
@@ -614,8 +624,15 @@ class PipelineExplicitContextHandoffTestCase(_PipelineBase):
                              '--fabric-config', str(context_path),
                              '--output-dir', str(Path(directory) / 'artifacts'), stdout=out)
             self.assertEqual(validate.call_count, 1 + len(self.managed_fabric_names()))
+            self.assertNotIn('fabric_yaml', (validate.call_args_list[0].kwargs or {}),
+                              "content already embeds the Fabric CRD; no sidecar should be passed")
             for call in validate.call_args_list:
-                self.assertEqual(call.kwargs['fabric_yaml'].encode('utf-8'), context)
+                content = call.args[0]
+                fabric_docs = [
+                    doc for doc in yaml.safe_load_all(content)
+                    if doc and doc.get('kind') == 'Fabric'
+                ]
+                self.assertEqual(fabric_docs, [expected_fabric])
             self.assertIn(hashlib.sha256(context).hexdigest(), out.getvalue())
 
 
@@ -687,7 +704,8 @@ class NativeExportNameBoundaryTestCase(_PipelineBase):
         for device in (server, switch):
             device.save(update_fields=['name'])
         original = {server.pk: server.name, switch.pk: switch.name}
-        content = generate_yaml_for_plan(self.plan)
+        fabric_config = hhfab.validate_fabric_config(CI_FABRIC_PATH.read_bytes().decode('utf-8'))
+        content = generate_yaml_for_plan(self.plan, fabric_config=fabric_config)
         documents = [d for d in yaml.safe_load_all(content) if isinstance(d, dict)]
         servers = {d['metadata']['name'] for d in documents if d.get('kind') == 'Server'}
         switches = {d['metadata']['name'] for d in documents if d.get('kind') == 'Switch'}
@@ -699,8 +717,9 @@ class NativeExportNameBoundaryTestCase(_PipelineBase):
             link = connection['spec']['unbundled']['link']
             self.assertIn(link['server']['port'].split('/', 1)[0], servers)
             self.assertIn(link['switch']['port'].split('/', 1)[0], switches)
-        success, stdout, stderr = hhfab.validate_yaml(
-            content, fabric_yaml=CI_FABRIC_PATH.read_bytes().decode('utf-8'),
-        )
+        # content already embeds the CI Fabric config above -- never also
+        # supply it as a second file to hhfab, or it sees a duplicate
+        # Fabric/default resource (issue #781 Finding C).
+        success, stdout, stderr = hhfab.validate_yaml(content)
         self.assertTrue(success, stdout + stderr)
         self.assertEqual(dict(Device.objects.filter(pk__in=original).values_list('pk', 'name')), original)

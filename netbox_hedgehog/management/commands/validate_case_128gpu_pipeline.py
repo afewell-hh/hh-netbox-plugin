@@ -126,6 +126,7 @@ class Command(BaseCommand):
                 'export_wiring_yaml',
                 str(plan.pk),
                 '--output', full_path,
+                fabric_config=fabric_path,
                 stdout=self.stdout,
                 stderr=self.stderr,
             )
@@ -142,6 +143,7 @@ class Command(BaseCommand):
                 str(plan.pk),
                 '--output', split_base,
                 split_by_fabric=True,
+                fabric_config=fabric_path,
                 stdout=self.stdout,
                 stderr=self.stderr,
             )
@@ -171,11 +173,11 @@ class Command(BaseCommand):
                 validation_results[label] = (None, sha256, path)  # None = skipped
                 continue
 
+            # The exported artifact already embeds the Fabric CRD (default,
+            # or --fabric-config's content via export_wiring_yaml above) --
+            # never supply fabric_yaml here too, or hhfab sees two.
             content = Path(path).read_bytes().decode('utf-8')
-            if fabric_yaml is None:
-                success, _, stderr = hhfab.validate_yaml(content)
-            else:
-                success, _, stderr = hhfab.validate_yaml(content, fabric_yaml=fabric_yaml)
+            success, _, stderr = hhfab.validate_yaml(content)
             if not success:
                 self.stdout.write(self.style.ERROR(f"      [FAIL] {label}: {stderr.strip()}"))
             else:

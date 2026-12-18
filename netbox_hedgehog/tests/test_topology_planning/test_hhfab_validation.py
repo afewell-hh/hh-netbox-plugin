@@ -614,8 +614,14 @@ class ExplicitFabricNativePlanTestCase(_HHFabGateBase):
     """
 
     def test_command_validates_generated_wiring_with_explicit_fabric(self):
+        """An explicit --fabric-config is embedded as the wiring's own Fabric
+        CRD (replacing the generator's built-in default), not supplied to
+        hhfab as a second, separate document -- see validate_plan_yaml and
+        issue #781 Finding C. The exported artifact is therefore
+        self-contained: whoever reads it back sees exactly the Fabric it was
+        validated with, with no hidden side-channel file."""
         from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
-        wiring = generate_yaml_for_plan(self.plan)
+        expected = generate_yaml_for_plan(self.plan, fabric_config=hhfab.validate_fabric_config(FABRIC_YAML))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'fabric.yaml'
             path.write_bytes(FABRIC_YAML.encode())
@@ -623,24 +629,33 @@ class ExplicitFabricNativePlanTestCase(_HHFabGateBase):
             call_command('validate_wiring_yaml', str(self.plan.pk),
                          '--fabric-config', str(path), verbosity=2, stdout=output)
         self.assertIn('[PASS]', output.getvalue())
-        self.assertIn(hashlib.sha256(wiring.encode()).hexdigest(), output.getvalue())
+        self.assertIn(hashlib.sha256(expected.encode()).hexdigest(), output.getvalue())
         self.assertIn(hashlib.sha256(FABRIC_YAML.encode()).hexdigest(), output.getvalue())
-        self.assertEqual(generate_yaml_for_plan(self.plan), wiring)
 
-    def test_command_without_required_fabric_does_not_pass(self):
-        from django.core.management.base import CommandError
+    def test_command_without_explicit_fabric_uses_built_in_default(self):
+        """Since issue #777, every export embeds a built-in default Fabric CRD
+        (wide enough for any topology this generator currently produces), so
+        a bare export with no --fabric-config is self-contained and passes
+        native validation on its own -- --fabric-config exists to override
+        that default, not to supply a Fabric the wiring otherwise lacks."""
         output = StringIO()
-        with self.assertRaises(CommandError):
-            call_command('validate_wiring_yaml', str(self.plan.pk), stdout=output)
-        self.assertIn('fabric default not found', output.getvalue())
-        self.assertNotIn('[PASS]', output.getvalue())
+        call_command('validate_wiring_yaml', str(self.plan.pk), stdout=output)
+        self.assertIn('[PASS]', output.getvalue())
 
     def test_nondefault_context_is_not_renamed_to_make_wiring_pass(self):
-        from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
-        wiring = generate_yaml_for_plan(self.plan)
+        """Supplying a Fabric named something other than 'default' is embedded
+        verbatim -- never silently renamed to 'default' just to dodge the
+        every-Switch-implicitly-references-'default' failure."""
+        import yaml
+        renamed = FABRIC_YAML.replace('name: default', 'name: another-fabric', 1)
         success, returned, stdout, stderr = hhfab.validate_plan_yaml(
-            self.plan, fabric_yaml=FABRIC_YAML.replace('name: default', 'name: another-fabric', 1),
+            self.plan, fabric_yaml=renamed,
         )
         self.assertFalse(success, stdout + stderr)
-        self.assertEqual(returned, wiring)
+        fabric_docs = [
+            doc for doc in yaml.safe_load_all(returned)
+            if doc and doc.get('kind') == 'Fabric'
+        ]
+        self.assertEqual(len(fabric_docs), 1, 'exactly one Fabric CRD embedded')
+        self.assertEqual(fabric_docs[0]['metadata']['name'], 'another-fabric')
         self.assertIn('fabric default not found', stderr)

@@ -49,7 +49,13 @@ class YAMLGenerator:
     All created by DeviceGenerator and tagged with hedgehog_plan_id.
     """
 
-    def __init__(self, plan: TopologyPlan = None, fabric: str = None, plan_id: int = None):
+    def __init__(
+        self,
+        plan: TopologyPlan = None,
+        fabric: str = None,
+        plan_id: int = None,
+        fabric_config: List[Dict[str, Any]] = None,
+    ):
         """
         Initialize the YAML generator for a specific plan.
 
@@ -59,12 +65,21 @@ class YAMLGenerator:
                 fabric are emitted. When None, all discovered managed fabrics
                 are included.
             plan_id: Optional plan PK (alternative to passing plan instance)
+            fabric_config: Optional list of parsed wiring.githedgehog.com/v1beta1
+                Fabric CRD dicts (ASN ranges etc.) to embed in place of the
+                built-in default. This is the single place Fabric CRD content
+                is decided -- callers that need non-default ASN ranges (e.g.
+                native-validation pipelines) pass their own here instead of
+                supplying a second, separate Fabric document alongside the
+                generated wiring, which hhfab rejects as a duplicate resource.
+                When None, the built-in default (see _generate_fabrics) is used.
         """
         if plan is None and plan_id is not None:
             plan = TopologyPlan.objects.get(pk=plan_id)
         self.plan = plan
         self.plan_id = plan.pk if plan is not None else plan_id
         self.fabric = fabric
+        self.fabric_config = fabric_config
         # Precompute mesh switch class IDs from plan state for export classification.
         # This replaces the old hedgehog_topology_mode device custom field approach.
         from ..choices import TopologyModeChoices
@@ -1692,9 +1707,19 @@ class YAMLGenerator:
         one (this plugin does not currently model that distinction on Switch
         CRDs either).
 
+        A caller that needs different ASN ranges (e.g. a wider range for a
+        larger topology, or native-validation pipelines that supply their
+        own Fabric context) passes fabric_config to the constructor instead
+        of a second, separate Fabric document -- this is the one place
+        Fabric CRD content is decided, so there is never more than one
+        Fabric/default in the generated output.
+
         Returns:
-            List with one Fabric CRD dict
+            List with one Fabric CRD dict, or self.fabric_config verbatim
+            when the caller supplied an override.
         """
+        if self.fabric_config is not None:
+            return self.fabric_config
         return [{
             'apiVersion': 'wiring.githedgehog.com/v1beta1',
             'kind': 'Fabric',
@@ -1795,7 +1820,11 @@ class YAMLGenerator:
         ]
 
 
-def generate_yaml_for_plan(plan: TopologyPlan, fabric: str = None) -> str:
+def generate_yaml_for_plan(
+    plan: TopologyPlan,
+    fabric: str = None,
+    fabric_config: List[Dict[str, Any]] = None,
+) -> str:
     """
     Convenience function to generate YAML for a topology plan (DIET-139).
 
@@ -1807,6 +1836,9 @@ def generate_yaml_for_plan(plan: TopologyPlan, fabric: str = None) -> str:
         fabric: Optional managed fabric-name scope. When set, only CRDs for
             that fabric are emitted. When None, all discovered managed fabrics
             are included.
+        fabric_config: Optional list of parsed Fabric CRD dicts to embed
+            instead of the built-in default ASN range. See
+            YAMLGenerator.__init__ / _generate_fabrics.
 
     Returns:
         YAML string containing CRDs from NetBox inventory
@@ -1815,5 +1847,5 @@ def generate_yaml_for_plan(plan: TopologyPlan, fabric: str = None) -> str:
         ValidationError: If cable topology is invalid
         ValueError: If fabric is not a valid managed fabric name
     """
-    generator = YAMLGenerator(plan, fabric=fabric)
+    generator = YAMLGenerator(plan, fabric=fabric, fabric_config=fabric_config)
     return generator.generate()

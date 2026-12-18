@@ -28,11 +28,16 @@ from typing import Tuple
 import yaml
 
 
-def validate_fabric_config(fabric_yaml: str) -> None:
-    """Check the supplied context contains Fabric documents, without echoing it.
+def validate_fabric_config(fabric_yaml: str) -> list:
+    """Check the supplied context contains only Fabric documents, without echoing it.
 
     Empty separator documents are allowed. Native hhfab remains responsible for
     Fabric semantics, references and compatibility with the wiring.
+
+    Returns the parsed list of Fabric CRD dicts, so a caller that already
+    validated its input gets the parsed documents for free (e.g. to embed via
+    generate_yaml_for_plan(..., fabric_config=...) instead of supplying this
+    content as a second, separate file to hhfab -- see validate_plan_yaml).
     """
     try:
         documents = list(yaml.safe_load_all(fabric_yaml))
@@ -51,6 +56,7 @@ def validate_fabric_config(fabric_yaml: str) -> None:
             "Fabric configuration must contain only wiring.githedgehog.com/v1beta1 "
             "Fabric objects, not fab.yaml or other wiring objects."
         )
+    return fabrics
 
 
 def is_hhfab_available() -> bool:
@@ -208,7 +214,14 @@ def validate_plan_yaml(plan, *, fabric_yaml=None) -> Tuple[bool, str, str, str]:
 
     Args:
         plan: TopologyPlan instance
-        fabric_yaml: Optional explicit Fabric definitions, separate from wiring.
+        fabric_yaml: Optional explicit Fabric CRD YAML. When given, its
+            documents are embedded as the plan's Fabric CRD(s) in the
+            generated wiring itself (replacing the generator's built-in
+            default), rather than supplied to hhfab as a second, separate
+            file -- the generated wiring always carries exactly one set of
+            Fabric CRDs, so there is nothing for hhfab to see as a
+            duplicate "fabrics.wiring.githedgehog.com default already
+            exists" resource.
 
     Returns:
         Tuple of (success, yaml_content, stdout, stderr):
@@ -224,13 +237,13 @@ def validate_plan_yaml(plan, *, fabric_yaml=None) -> Tuple[bool, str, str, str]:
     """
     from .yaml_generator import generate_yaml_for_plan
 
-    # Generate YAML
-    yaml_content = generate_yaml_for_plan(plan)
+    fabric_config = validate_fabric_config(fabric_yaml) if fabric_yaml is not None else None
 
-    # Validate
-    if fabric_yaml is None:
-        success, stdout, stderr = validate_yaml(yaml_content)
-    else:
-        success, stdout, stderr = validate_yaml(yaml_content, fabric_yaml=fabric_yaml)
+    # Generate YAML, embedding the caller's Fabric CRD(s) in place of the
+    # built-in default when supplied.
+    yaml_content = generate_yaml_for_plan(plan, fabric_config=fabric_config)
+
+    # Validate the single, self-contained artifact.
+    success, stdout, stderr = validate_yaml(yaml_content)
 
     return success, yaml_content, stdout, stderr
