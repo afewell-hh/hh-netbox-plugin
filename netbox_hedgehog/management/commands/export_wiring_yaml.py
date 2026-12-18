@@ -24,12 +24,14 @@ import hashlib
 import os
 import tempfile
 from datetime import datetime, timezone
+from pathlib import Path
 
 import yaml
 from django.core.management.base import BaseCommand, CommandError
 
 from netbox_hedgehog.choices import GenerationStatusChoices
 from netbox_hedgehog.models.topology_planning import TopologyPlan
+from netbox_hedgehog.services import hhfab
 from netbox_hedgehog.services.yaml_generator import YAMLGenerator, generate_yaml_for_plan
 
 
@@ -62,6 +64,15 @@ class Command(BaseCommand):
                  '<base>-<fabric-name>.yaml files are written for all discovered managed fabrics. '
                  'Mutually exclusive with --fabric.',
         )
+        parser.add_argument(
+            '--fabric-config',
+            type=Path,
+            default=None,
+            metavar='PATH',
+            help='Explicit UTF-8 Fabric CRD YAML to embed in place of the '
+                 'generator\'s default ASN range. Must contain only '
+                 'wiring.githedgehog.com/v1beta1 Fabric documents.',
+        )
 
     def handle(self, *args, **options):
         plan_id = options['plan_id']
@@ -71,6 +82,18 @@ class Command(BaseCommand):
 
         if fabric and split:
             raise CommandError("--fabric and --split-by-fabric are mutually exclusive.")
+
+        fabric_config = None
+        fabric_config_path = options.get('fabric_config')
+        if fabric_config_path is not None:
+            try:
+                fabric_yaml = Path(fabric_config_path).read_bytes().decode('utf-8')
+            except (OSError, UnicodeError):
+                raise CommandError("Fabric configuration must be a readable UTF-8 file.") from None
+            try:
+                fabric_config = hhfab.validate_fabric_config(fabric_yaml)
+            except ValueError as exc:
+                raise CommandError(str(exc)) from None
 
         # --- Fetch plan ---
         try:
@@ -108,9 +131,11 @@ class Command(BaseCommand):
             # Strip .yaml suffix from base path if present, then add per-fabric suffix
             base = output_path[:-5] if output_path.endswith('.yaml') else output_path
             for fab in valid_fabrics:
-                self._export_single(plan, fabric=fab, output_path=f"{base}-{fab}.yaml")
+                self._export_single(
+                    plan, fabric=fab, output_path=f"{base}-{fab}.yaml", fabric_config=fabric_config,
+                )
         else:
-            self._export_single(plan, fabric=fabric, output_path=output_path)
+            self._export_single(plan, fabric=fabric, output_path=output_path, fabric_config=fabric_config)
 
     def _managed_fabric_names(self, plan):
         # Inventory-first: only fabrics that have actual devices are valid split targets.
@@ -120,13 +145,13 @@ class Command(BaseCommand):
         gen = YAMLGenerator(plan)
         return gen._managed_fabric_names_from_inventory() or gen._managed_fabric_names_from_plan()
 
-    def _export_single(self, plan, fabric, output_path):
+    def _export_single(self, plan, fabric, output_path, fabric_config=None):
         """Generate, validate, write atomically, and emit metadata for one artifact."""
         fabric_label = f" [{fabric}]" if fabric else ""
 
         # --- Generate YAML content ---
         try:
-            yaml_content = generate_yaml_for_plan(plan, fabric=fabric)
+            yaml_content = generate_yaml_for_plan(plan, fabric=fabric, fabric_config=fabric_config)
         except ValueError as e:
             raise CommandError(f"Invalid fabric argument: {e}")
         except Exception as e:

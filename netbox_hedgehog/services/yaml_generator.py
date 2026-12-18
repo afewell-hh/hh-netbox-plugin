@@ -14,6 +14,9 @@ from typing import Dict, Any, List
 from collections import defaultdict
 
 _LOW_SPEED_THRESHOLD_GBPS = 100
+# Native wiring metadata and referenced object names reserve one label character.
+# Fabric v0.51.4 api/meta/validation.go: MaxNameLength = 62.
+_MAX_CRD_NAME_LENGTH = 62
 _PORT_CAPABILITY_CACHE: Dict[str, Dict[str, Dict[str, Any]]] = {}
 
 # hhfab's own resource-name validation rejects names over 62 characters --
@@ -46,7 +49,13 @@ class YAMLGenerator:
     All created by DeviceGenerator and tagged with hedgehog_plan_id.
     """
 
-    def __init__(self, plan: TopologyPlan = None, fabric: str = None, plan_id: int = None):
+    def __init__(
+        self,
+        plan: TopologyPlan = None,
+        fabric: str = None,
+        plan_id: int = None,
+        fabric_config: List[Dict[str, Any]] = None,
+    ):
         """
         Initialize the YAML generator for a specific plan.
 
@@ -56,12 +65,21 @@ class YAMLGenerator:
                 fabric are emitted. When None, all discovered managed fabrics
                 are included.
             plan_id: Optional plan PK (alternative to passing plan instance)
+            fabric_config: Optional list of parsed wiring.githedgehog.com/v1beta1
+                Fabric CRD dicts (ASN ranges etc.) to embed in place of the
+                built-in default. This is the single place Fabric CRD content
+                is decided -- callers that need non-default ASN ranges (e.g.
+                native-validation pipelines) pass their own here instead of
+                supplying a second, separate Fabric document alongside the
+                generated wiring, which hhfab rejects as a duplicate resource.
+                When None, the built-in default (see _generate_fabrics) is used.
         """
         if plan is None and plan_id is not None:
             plan = TopologyPlan.objects.get(pk=plan_id)
         self.plan = plan
         self.plan_id = plan.pk if plan is not None else plan_id
         self.fabric = fabric
+        self.fabric_config = fabric_config
         # Precompute mesh switch class IDs from plan state for export classification.
         # This replaces the old hedgehog_topology_mode device custom field approach.
         from ..choices import TopologyModeChoices
@@ -368,18 +386,7 @@ class YAMLGenerator:
         server_part = self._sanitize_name(f"{server_device.name}-{server_iface.name}")
         switch_part = self._sanitize_name(switch_device.name)
         crd_name = f"{server_part}--unbundled--{switch_part}"
-        if len(crd_name) > _MAX_CRD_NAME_LENGTH:
-            # Blind right-truncation risks silently colliding different
-            # connections that share a long common prefix -- e.g. many
-            # switches named "be-rail-leaf-NN" differ only in the trailing
-            # digits truncation would cut away first (confirmed live: this
-            # is exactly the shape of name hhfab rejected for being too
-            # long in the first place). Append a short content hash of the
-            # untruncated name so uniqueness survives truncation even when
-            # human-readability doesn't.
-            digest = hashlib.sha256(crd_name.encode()).hexdigest()[:8]
-            max_base = _MAX_CRD_NAME_LENGTH - len(digest) - 1
-            crd_name = f"{crd_name[:max_base].rstrip('-')}-{digest}"
+        crd_name = self._bounded_crd_name(crd_name)
 
         return {
             'apiVersion': 'wiring.githedgehog.com/v1beta1',
@@ -826,6 +833,14 @@ class YAMLGenerator:
         # Everything else (surrogate↔surrogate, server↔surrogate, server↔server, excluded) — silent skip
         return 'excluded'
 
+    def _bounded_crd_name(self, name: str) -> str:
+        """Bound a normalized identifier without discarding distinct long tails."""
+        if len(name) <= _MAX_CRD_NAME_LENGTH:
+            return name
+        suffix = hashlib.sha256(name.encode('utf-8')).hexdigest()[:16]
+        prefix_length = _MAX_CRD_NAME_LENGTH - len(suffix) - 1
+        return f"{name[:prefix_length].rstrip('-')}-{suffix}"
+
     def _sanitize_name(self, name: str) -> str:
         """
         Sanitize a name to be DNS-label safe.
@@ -834,7 +849,7 @@ class YAMLGenerator:
         - Be lowercase
         - Contain only alphanumeric characters and hyphens
         - Start and end with alphanumeric characters
-        - Be at most 63 characters long
+        - Fit hhfab's stricter 62-character object/reference limit
 
         Args:
             name: Name to sanitize
@@ -854,12 +869,7 @@ class YAMLGenerator:
         # Remove leading/trailing hyphens
         sanitized = sanitized.strip('-')
 
-        # Truncate to the real hhfab resource-name limit (see
-        # _MAX_CRD_NAME_LENGTH), not the nominal DNS-1123 label max.
-        if len(sanitized) > _MAX_CRD_NAME_LENGTH:
-            sanitized = sanitized[:_MAX_CRD_NAME_LENGTH].rstrip('-')
-
-        return sanitized
+        return self._bounded_crd_name(sanitized)
 
     def _device_crd_name(self, device: Device) -> str:
         """Return the CRD name for a device from the pre-populated map, or fall back to sanitized name."""
@@ -879,7 +889,7 @@ class YAMLGenerator:
             existing_names: Set of already-used CRD names (mutated by this method)
 
         Returns:
-            Unique DNS-1123 label (max 63 chars)
+            Unique DNS-1123 label (max 62 chars)
 
         Example:
             Device(name="Server_01", pk=123) → "server-01"
@@ -896,10 +906,10 @@ class YAMLGenerator:
         suffix = str(device.pk)
         unique_name = f"{sanitized}-{suffix}"
 
-        # Truncate if needed (see _MAX_CRD_NAME_LENGTH)
+        # Keep the existing collision suffix within the native metadata bound.
         if len(unique_name) > _MAX_CRD_NAME_LENGTH:
             # Keep suffix intact, truncate base
-            max_base = _MAX_CRD_NAME_LENGTH - len(suffix) - 1  # -1 for hyphen
+            max_base = _MAX_CRD_NAME_LENGTH - len(suffix) - 1
             unique_name = f"{sanitized[:max_base]}-{suffix}"
 
         existing_names.add(unique_name)
@@ -1697,9 +1707,19 @@ class YAMLGenerator:
         one (this plugin does not currently model that distinction on Switch
         CRDs either).
 
+        A caller that needs different ASN ranges (e.g. a wider range for a
+        larger topology, or native-validation pipelines that supply their
+        own Fabric context) passes fabric_config to the constructor instead
+        of a second, separate Fabric document -- this is the one place
+        Fabric CRD content is decided, so there is never more than one
+        Fabric/default in the generated output.
+
         Returns:
-            List with one Fabric CRD dict
+            List with one Fabric CRD dict, or self.fabric_config verbatim
+            when the caller supplied an override.
         """
+        if self.fabric_config is not None:
+            return self.fabric_config
         return [{
             'apiVersion': 'wiring.githedgehog.com/v1beta1',
             'kind': 'Fabric',
@@ -1800,7 +1820,11 @@ class YAMLGenerator:
         ]
 
 
-def generate_yaml_for_plan(plan: TopologyPlan, fabric: str = None) -> str:
+def generate_yaml_for_plan(
+    plan: TopologyPlan,
+    fabric: str = None,
+    fabric_config: List[Dict[str, Any]] = None,
+) -> str:
     """
     Convenience function to generate YAML for a topology plan (DIET-139).
 
@@ -1812,6 +1836,9 @@ def generate_yaml_for_plan(plan: TopologyPlan, fabric: str = None) -> str:
         fabric: Optional managed fabric-name scope. When set, only CRDs for
             that fabric are emitted. When None, all discovered managed fabrics
             are included.
+        fabric_config: Optional list of parsed Fabric CRD dicts to embed
+            instead of the built-in default ASN range. See
+            YAMLGenerator.__init__ / _generate_fabrics.
 
     Returns:
         YAML string containing CRDs from NetBox inventory
@@ -1820,5 +1847,5 @@ def generate_yaml_for_plan(plan: TopologyPlan, fabric: str = None) -> str:
         ValidationError: If cable topology is invalid
         ValueError: If fabric is not a valid managed fabric name
     """
-    generator = YAMLGenerator(plan, fabric=fabric)
+    generator = YAMLGenerator(plan, fabric=fabric, fabric_config=fabric_config)
     return generator.generate()

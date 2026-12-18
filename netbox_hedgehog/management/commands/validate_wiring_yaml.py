@@ -9,6 +9,9 @@ Usage:
     docker compose exec netbox python manage.py validate_wiring_yaml 1 --verbosity=2
 """
 
+import hashlib
+from pathlib import Path
+
 from django.core.management.base import BaseCommand, CommandError
 from django.core.exceptions import ValidationError
 
@@ -26,6 +29,11 @@ class Command(BaseCommand):
             help='ID of the TopologyPlan to validate'
         )
         parser.add_argument(
+            '--fabric-config',
+            type=Path,
+            help='UTF-8 YAML containing explicit Fabric definitions (not fab.yaml); no settings are inferred',
+        )
+        parser.add_argument(
             '--show-yaml',
             action='store_true',
             help='Display the generated YAML content'
@@ -35,6 +43,17 @@ class Command(BaseCommand):
         plan_id = options['plan_id']
         verbosity = options['verbosity']
         show_yaml = options.get('show_yaml', False)
+        fabric_yaml = None
+        fabric_path = options.get('fabric_config')
+        if fabric_path is not None:
+            try:
+                fabric_yaml = Path(fabric_path).read_bytes().decode('utf-8')
+            except (OSError, UnicodeError):
+                raise CommandError("Fabric configuration must be a readable UTF-8 file.") from None
+            try:
+                hhfab.validate_fabric_config(fabric_yaml)
+            except ValueError as exc:
+                raise CommandError(str(exc)) from None
 
         # Retrieve the plan
         try:
@@ -44,6 +63,9 @@ class Command(BaseCommand):
 
         if verbosity >= 1:
             self.stdout.write(f"Validating wiring YAML for plan: {plan.name} (ID: {plan.pk})")
+        if verbosity >= 2 and fabric_yaml is not None:
+            digest = hashlib.sha256(fabric_yaml.encode('utf-8')).hexdigest()
+            self.stdout.write(f"Explicit Fabric configuration SHA256: {digest}")
 
         # Check if hhfab is available
         if not hhfab.is_hhfab_available():
@@ -81,7 +103,12 @@ class Command(BaseCommand):
             self.stdout.write("Generating wiring YAML from NetBox inventory...")
 
         try:
-            success, yaml_content, stdout, stderr = hhfab.validate_plan_yaml(plan)
+            if fabric_yaml is None:
+                success, yaml_content, stdout, stderr = hhfab.validate_plan_yaml(plan)
+            else:
+                success, yaml_content, stdout, stderr = hhfab.validate_plan_yaml(
+                    plan, fabric_yaml=fabric_yaml,
+                )
         except ValidationError as e:
             raise CommandError(f"YAML generation failed: {str(e)}")
         except Exception as e:
@@ -97,6 +124,7 @@ class Command(BaseCommand):
 
         if verbosity >= 2:
             self.stdout.write(f"YAML size: {len(yaml_content)} bytes")
+            self.stdout.write(f"Wiring YAML SHA256: {hashlib.sha256(yaml_content.encode('utf-8')).hexdigest()}")
             if stdout:
                 self.stdout.write(f"\nhhfab stdout:\n{stdout}")
 

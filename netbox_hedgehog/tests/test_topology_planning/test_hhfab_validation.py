@@ -535,3 +535,127 @@ spec:
             f"(HydrationStatusPartial). If this passes, hhfab's hydration behavior changed. "
             f"stdout: {stdout.strip()}\nstderr: {stderr.strip()}",
         )
+
+
+# Explicit Fabric input is caller-owned; these constants are test data only.
+from pathlib import Path
+import hashlib
+import tempfile
+from unittest.mock import patch
+
+from .test_hhfab_context_unit import FABRIC_YAML
+from .test_export_hhfab_gate import _HHFabGateBase
+
+
+class ExplicitFabricCommandHandoffTestCase(TestCase):
+    """Command argument/file handling, independent of native validation."""
+
+    def setUp(self):
+        self.plan = TopologyPlan.objects.create(name='Explicit Fabric handoff')
+
+    def test_command_preserves_context_crlf_and_reports_input_hashes(self):
+        context = FABRIC_YAML.replace('\n', '\r\n')
+        wiring = 'unchanged generated wiring'
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fabric.yaml'
+            path.write_bytes(context.encode('utf-8'))
+            output = StringIO()
+            with patch.object(hhfab, 'is_hhfab_available', return_value=True), patch.object(
+                hhfab, 'validate_plan_yaml', return_value=(True, wiring, '', ''),
+            ) as validate:
+                call_command('validate_wiring_yaml', str(self.plan.pk),
+                             '--fabric-config', str(path), verbosity=2, stdout=output)
+            self.assertEqual(validate.call_args.kwargs['fabric_yaml'], context)
+            self.assertIn(hashlib.sha256(context.encode('utf-8')).hexdigest(), output.getvalue())
+            self.assertIn(hashlib.sha256(wiring.encode('utf-8')).hexdigest(), output.getvalue())
+
+    def test_bad_file_fails_without_echoing_config_values(self):
+        from django.core.management.base import CommandError
+        sentinel = 'do-not-print-this-value-141'
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fabric.yaml'
+            for content in [b'\xff', ('secret: [' + sentinel).encode(),
+                            ('kind: Fabricator\npassword: ' + sentinel).encode()]:
+                path.write_bytes(content)
+                output = StringIO()
+                with self.assertRaises(CommandError) as error:
+                    call_command('validate_wiring_yaml', str(self.plan.pk),
+                                 '--fabric-config', str(path), stdout=output)
+                self.assertNotIn(sentinel, str(error.exception) + output.getvalue())
+
+    def test_missing_file_is_an_error(self):
+        from django.core.management.base import CommandError
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesMessage(CommandError, 'readable UTF-8 file'):
+                call_command('validate_wiring_yaml', str(self.plan.pk),
+                             '--fabric-config', str(Path(directory) / 'absent.yaml'))
+
+    def test_native_failure_is_not_reported_as_a_pass(self):
+        from django.core.management.base import CommandError
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fabric.yaml'
+            path.write_bytes(FABRIC_YAML.encode())
+            output = StringIO()
+            with patch.object(hhfab, 'is_hhfab_available', return_value=True), patch.object(
+                hhfab, 'validate_plan_yaml', return_value=(False, 'wiring', '', 'native rejected input'),
+            ), self.assertRaises(CommandError):
+                call_command('validate_wiring_yaml', str(self.plan.pk),
+                             '--fabric-config', str(path), stdout=output)
+            self.assertNotIn('[PASS]', output.getvalue())
+            self.assertIn('native rejected input', output.getvalue())
+
+
+@unittest.skipUnless(hhfab.is_hhfab_available(), 'hhfab not installed')
+class ExplicitFabricNativePlanTestCase(_HHFabGateBase):
+    """Actual generated wiring -> command/helper -> hhfab, with explicit test context.
+
+    The single-leaf fixture is an integration case, not Clos/workbook admission.
+    CI proves hhfab availability before these tests; a skip is not acceptance.
+    """
+
+    def test_command_validates_generated_wiring_with_explicit_fabric(self):
+        """An explicit --fabric-config is embedded as the wiring's own Fabric
+        CRD (replacing the generator's built-in default), not supplied to
+        hhfab as a second, separate document -- see validate_plan_yaml and
+        issue #781 Finding C. The exported artifact is therefore
+        self-contained: whoever reads it back sees exactly the Fabric it was
+        validated with, with no hidden side-channel file."""
+        from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
+        expected = generate_yaml_for_plan(self.plan, fabric_config=hhfab.validate_fabric_config(FABRIC_YAML))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fabric.yaml'
+            path.write_bytes(FABRIC_YAML.encode())
+            output = StringIO()
+            call_command('validate_wiring_yaml', str(self.plan.pk),
+                         '--fabric-config', str(path), verbosity=2, stdout=output)
+        self.assertIn('[PASS]', output.getvalue())
+        self.assertIn(hashlib.sha256(expected.encode()).hexdigest(), output.getvalue())
+        self.assertIn(hashlib.sha256(FABRIC_YAML.encode()).hexdigest(), output.getvalue())
+
+    def test_command_without_explicit_fabric_uses_built_in_default(self):
+        """Since issue #777, every export embeds a built-in default Fabric CRD
+        (wide enough for any topology this generator currently produces), so
+        a bare export with no --fabric-config is self-contained and passes
+        native validation on its own -- --fabric-config exists to override
+        that default, not to supply a Fabric the wiring otherwise lacks."""
+        output = StringIO()
+        call_command('validate_wiring_yaml', str(self.plan.pk), stdout=output)
+        self.assertIn('[PASS]', output.getvalue())
+
+    def test_nondefault_context_is_not_renamed_to_make_wiring_pass(self):
+        """Supplying a Fabric named something other than 'default' is embedded
+        verbatim -- never silently renamed to 'default' just to dodge the
+        every-Switch-implicitly-references-'default' failure."""
+        import yaml
+        renamed = FABRIC_YAML.replace('name: default', 'name: another-fabric', 1)
+        success, returned, stdout, stderr = hhfab.validate_plan_yaml(
+            self.plan, fabric_yaml=renamed,
+        )
+        self.assertFalse(success, stdout + stderr)
+        fabric_docs = [
+            doc for doc in yaml.safe_load_all(returned)
+            if doc and doc.get('kind') == 'Fabric'
+        ]
+        self.assertEqual(len(fabric_docs), 1, 'exactly one Fabric CRD embedded')
+        self.assertEqual(fabric_docs[0]['metadata']['name'], 'another-fabric')
+        self.assertIn('fabric default not found', stderr)

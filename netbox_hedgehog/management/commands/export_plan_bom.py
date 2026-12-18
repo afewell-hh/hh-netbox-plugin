@@ -33,8 +33,8 @@ class Command(BaseCommand):
         )
         parser.add_argument(
             '--format', dest='output_format', default='json',
-            choices=['json', 'csv', 'table', 'per-device-csv'],
-            help="Output format: json (default), csv, table (stdout only), or per-device-csv",
+            choices=['json', 'csv', 'table', 'per-device-csv', 'links-csv'],
+            help="Output format: json (default), csv, table (stdout only), per-device-csv, or links-csv",
         )
 
     def handle(self, *args, **options):
@@ -66,7 +66,7 @@ class Command(BaseCommand):
             self.stdout.write(f"  bytes:            {len(content.encode('utf-8'))}")
             return
 
-        bom = get_plan_bom(plan)
+        bom = get_plan_bom(plan, include_links=fmt in {'json', 'links-csv'})
         exported_at = datetime.now(tz=timezone.utc).isoformat()
 
         if fmt == 'table':
@@ -83,6 +83,9 @@ class Command(BaseCommand):
 
         if fmt == 'json':
             content = self._build_json(bom, exported_at)
+        elif fmt == 'links-csv':
+            from netbox_hedgehog.services.physical_link_bom import render_links_csv
+            content = render_links_csv(bom.link_items)
         else:
             content = render_bom_csv(bom)
 
@@ -98,7 +101,9 @@ class Command(BaseCommand):
     # -- format builders --
 
     def _build_json(self, bom, exported_at: str) -> str:
+        from netbox_hedgehog.services.physical_link_bom import group_links
         doc = {
+            'links': group_links(bom.link_items),
             'metadata': {
                 'plan_id': bom.plan_id,
                 'plan_name': bom.plan_name,
