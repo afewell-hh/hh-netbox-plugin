@@ -18,11 +18,17 @@ _LOW_SPEED_THRESHOLD_GBPS = 100
 # Fabric v0.51.4 api/meta/validation.go: MaxNameLength = 62.
 _MAX_CRD_NAME_LENGTH = 62
 _PORT_CAPABILITY_CACHE: Dict[str, Dict[str, Dict[str, Any]]] = {}
+
+# hhfab's own resource-name validation rejects names over 62 characters --
+# one less than the DNS-1123 label standard's 63 -- confirmed live against
+# the installed hhfab v0.51.4 binary: "invalid resource name: name ... is
+# too long, must be <= 62 characters" (issue #776).
+_MAX_CRD_NAME_LENGTH = 62
 from django.core.exceptions import ValidationError
 from dcim.models import Cable, Interface, Device
 
 from ..models.topology_planning import TopologyPlan, DeviceTypeExtension
-from ..choices import FabricClassChoices
+from ..choices import FabricClassChoices, ConnectionTypeChoices
 from ._fabric_utils import (
     _device_fabric_class,
     _is_legacy_managed_switch_without_fabric,
@@ -82,11 +88,12 @@ class YAMLGenerator:
         Generate complete Hedgehog wiring YAML with all CRD types.
 
         CRD generation order matches Kubernetes/Hedgehog dependencies:
-        1. Namespaces (VLANNamespace, IPv4Namespace)
-        2. SwitchGroups (referenced by Switches)
-        3. Switches (referenced by Connections)
-        4. Servers (referenced by Connections)
-        5. Connections (uses all above)
+        1. Fabrics (referenced implicitly by every Switch)
+        2. Namespaces (VLANNamespace, IPv4Namespace)
+        3. SwitchGroups (referenced by Switches)
+        4. Switches (referenced by Connections)
+        5. Servers (referenced by Connections)
+        6. Connections (uses all above)
 
         Returns:
             YAML string containing all CRD types
@@ -97,6 +104,7 @@ class YAMLGenerator:
         import yaml
 
         # Step 1: Generate foundational CRDs
+        fabric_crds = self._generate_fabrics()
         vlannamespace_crds = self._generate_vlannamespaces()
         ipv4namespace_crds = self._generate_ipv4namespaces()
 
@@ -144,6 +152,7 @@ class YAMLGenerator:
 
         # Step 5: Combine and order all documents
         documents = (
+            sorted(fabric_crds, key=lambda d: d['metadata']['name']) +
             sorted(vlannamespace_crds, key=lambda d: d['metadata']['name']) +
             sorted(ipv4namespace_crds, key=lambda d: d['metadata']['name']) +
             sorted(switchgroup_crds, key=lambda d: d['metadata']['name']) +
@@ -1431,7 +1440,7 @@ class YAMLGenerator:
 
         # Classify cables by zone and topology
         mclag_domain_links = defaultdict(lambda: {'peer': [], 'session': []})  # (sw1, sw2) -> {peer: [...], session: [...]}
-        server_links = defaultdict(list)  # server_device -> [link_data]
+        server_links = defaultdict(list)  # (server_device, connection_id) -> [link_data]
         fabric_links_by_pair = defaultdict(list)  # (leaf, spine) -> [link_data]
         mesh_links_by_pair = defaultdict(list)  # (switch_a, switch_b) -> [link_data]
         unbundled_crds = []
@@ -1504,10 +1513,19 @@ class YAMLGenerator:
                     else:
                         continue  # surrogate on wrong zone, server↔surrogate, etc.
 
-                    server_links[server_device].append({
+                    # Group by (server, connection_id) -- not just server --
+                    # so two distinct PlanServerConnections on the same server
+                    # that happen to land on the same switch are never merged
+                    # into one bundled/mclag/eslag CRD. Cables predating this
+                    # field (or hand-built in tests) carry '' and fall back to
+                    # the old server-only grouping, unchanged.
+                    connection_id = cable.custom_field_data.get('hedgehog_connection_id', '') or ''
+                    declared_conn_type = cable.custom_field_data.get('hedgehog_conn_type', '') or ''
+                    server_links[(server_device, connection_id)].append({
                         'server_iface': server_iface,
                         'switch_device': switch_device,
-                        'switch_iface': switch_iface
+                        'switch_iface': switch_iface,
+                        'conn_type': declared_conn_type,
                     })
 
                 elif zone == 'oob':
@@ -1557,8 +1575,25 @@ class YAMLGenerator:
 
         # Generate server connection CRDs (mclag/eslag/bundled/unbundled)
         server_conn_crds = []
-        for server_device, links in server_links.items():
-            if len(links) == 1:
+        for (server_device, _connection_id), links in server_links.items():
+            declared_conn_type = links[0].get('conn_type', '')
+
+            if declared_conn_type == ConnectionTypeChoices.UNBUNDLED:
+                # Explicit unbundled intent always wins, even when every port
+                # of this connection happens to land on the same switch
+                # instance (e.g. distribution=same_switch, or alternating
+                # with only one calculated switch). Placement on a shared
+                # switch does not imply the operator wants an LACP bond --
+                # only hedgehog_conn_type=bundled/mclag/eslag does.
+                for ld in links:
+                    server_conn_crds.append(self._create_unbundled_crd({
+                        'server_device': server_device,
+                        'server_iface': ld['server_iface'],
+                        'switch_device': ld['switch_device'],
+                        'switch_iface': ld['switch_iface'],
+                    }))
+
+            elif len(links) == 1:
                 # Single link → unbundled (should be rare with zone='server')
                 link_data = links[0]
                 server_conn_crds.append(self._create_unbundled_crd({
@@ -1630,6 +1665,54 @@ class YAMLGenerator:
             mesh_crds.append(self._create_mesh_crd(switch_a, switch_b, formatted_links))
 
         return mclag_domain_crds + server_conn_crds + unbundled_crds + fabric_crds + mesh_crds
+
+    def _generate_fabrics(self) -> List[Dict[str, Any]]:
+        """
+        Generate Fabric CRDs (wiring.githedgehog.com/v1beta1).
+
+        hhfab v0.51+ added a Fabric resource that owns a spine-leaf topology's
+        switches, ASN range and namespaces; a Switch with no spec.fabric set
+        (which is every Switch CRD this generator emits -- it never sets that
+        field) implicitly references one named "default". Without a matching
+        Fabric object, `hhfab validate` fails: "switch <name> fabric default
+        not found". Confirmed against the installed hhfab v0.51.4 binary.
+
+        MVP: Returns single "default" Fabric with one domain and a leaf ASN
+        range wide enough for any switch count this generator currently
+        produces. An empty/omitted range defaults to 0-0, which hhfab
+        accepts at the schema level but then rejects every switch's
+        auto-assigned ASN against during hydration: "leaf <name> ASN 1 is
+        not in the fabric default leaf ASN range 0-0" -- confirmed against
+        the installed hhfab v0.51.4 binary and the real 128-GPU case (175
+        devices). 65100-65200 is a private-use (RFC 6996) 16-bit range,
+        comfortably wider than any current generated topology's switch
+        count.
+        Future: Read ASN ranges / per-domain ASNs from TopologyPlan, and emit
+        one Fabric per physical fabric if a design genuinely has more than
+        one (this plugin does not currently model that distinction on Switch
+        CRDs either).
+
+        Returns:
+            List with one Fabric CRD dict
+        """
+        return [{
+            'apiVersion': 'wiring.githedgehog.com/v1beta1',
+            'kind': 'Fabric',
+            'metadata': {
+                'name': 'default',
+                'namespace': 'default'
+            },
+            'spec': {
+                'leafASNStart': 65100,
+                'leafASNEnd': 65200,
+                'domains': {
+                    'default': {
+                        'spineASN': 65000,
+                        'gatewayASN': 65001,
+                    }
+                }
+            }
+        }]
 
     def _generate_vlannamespaces(self) -> List[Dict[str, Any]]:
         """

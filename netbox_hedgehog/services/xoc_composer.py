@@ -187,7 +187,7 @@ def compose_wiring_documents(domains, *, fabric, spine_count=32):
     for domain, documents in domains:
         device_names = set()
         for doc in documents:
-            if doc.get("kind") in {"VLANNamespace", "IPv4Namespace"}:
+            if doc.get("kind") in {"VLANNamespace", "IPv4Namespace", "Fabric"}:
                 if not any(existing.get("kind") == doc.get("kind") for existing in namespace_docs):
                     namespace_docs.append(deepcopy(doc))
                 continue

@@ -4,6 +4,7 @@ Device generation service for topology planning.
 Creates NetBox Devices, Interfaces, and Cables from a TopologyPlan.
 """
 
+import hashlib
 import logging
 import math
 from contextlib import contextmanager
@@ -11,6 +12,33 @@ from dataclasses import dataclass
 from typing import Iterable
 
 logger = logging.getLogger(__name__)
+
+# Several dcim fields this generator writes into are fixed-width
+# VARCHARs; an unbounded name (e.g. a long server_class_id/
+# switch_class_id slugged straight into the fallback naming scheme, or
+# simply concatenated with a device name to build a "unique" serial)
+# raises a hard DataError at save() -- confirmed live for Device.name
+# (64) and Module.serial (50).
+_MAX_DEVICE_NAME_LENGTH = 64
+_MAX_MODULE_SERIAL_LENGTH = 50
+
+
+def _truncate_for_field(value: str, max_length: int) -> str:
+    """Truncate a generated value to fit a fixed-width DB column,
+    preserving uniqueness via a content-hash suffix when truncation is
+    needed (two different long values that share a prefix must not
+    collapse to the same string -- same failure class already fixed for
+    Connection CRD names in yaml_generator.py, issue #776).
+    """
+    if len(value) <= max_length:
+        return value
+    digest = hashlib.sha256(value.encode()).hexdigest()[:8]
+    max_base = max_length - len(digest) - 1
+    return f"{value[:max_base].rstrip('-')}-{digest}"
+
+
+def _truncate_device_name(name: str) -> str:
+    return _truncate_for_field(name, _MAX_DEVICE_NAME_LENGTH)
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -838,6 +866,23 @@ class DeviceGenerator:
                         )
                         cable.custom_field_data = {
                             'hedgehog_plan_id': str(self.plan.pk),
+                            # yaml_generator._generate_connection_crds() groups
+                            # server cables by this field to detect mclag/eslag/
+                            # bundled vs. unbundled (DIET-139/#151); without it
+                            # every server cable silently falls back to a plain
+                            # unbundled CRD regardless of redundancy_type.
+                            'hedgehog_zone': zone.zone_type,
+                            # Carry the declared connection identity and type
+                            # through to export so yaml_generator can (a) keep
+                            # distinct PlanServerConnections on the same server
+                            # from being merged just because they share a
+                            # switch, and (b) honor an explicitly 'unbundled'
+                            # connection even when its ports happen to land on
+                            # the same switch instance, instead of silently
+                            # upgrading it to a bundled/LACP CRD based on
+                            # topology alone.
+                            'hedgehog_connection_id': connection_def.connection_id,
+                            'hedgehog_conn_type': connection_def.hedgehog_conn_type,
                         }
                         cable.save()
                         cables.append(cable)
@@ -1497,12 +1542,12 @@ class DeviceGenerator:
                 'rack': 0,
                 'index': index,
             }
-            return template.render(context)
+            return _truncate_device_name(template.render(context))
 
         if category == DeviceCategoryChoices.SERVER:
-            return f"{slugify(class_id)}-{index:03d}"
+            return _truncate_device_name(f"{slugify(class_id)}-{index:03d}")
 
-        return f"{slugify(class_id)}-{index:02d}"
+        return _truncate_device_name(f"{slugify(class_id)}-{index:02d}")
 
     def _get_naming_template(self, category: str) -> NamingTemplate | None:
         return (
@@ -2002,7 +2047,7 @@ class DeviceGenerator:
             device=device,
             module_bay=module_bay,
             module_type=nic_def.module_type,
-            serial=f"{device.name}-{nic_def.nic_id}",  # deterministic
+            serial=_truncate_for_field(f"{device.name}-{nic_def.nic_id}", _MAX_MODULE_SERIAL_LENGTH),  # deterministic
             status='active',
         )
         module.custom_field_data = {
@@ -2013,7 +2058,7 @@ class DeviceGenerator:
         # Rename auto-created interfaces: prefix with nic_id for uniqueness.
         # "p0" → "nic-fe-p0", "port0" → "nic-be-rail-0-port0"
         for iface in Interface.objects.filter(device=device, module=module):
-            iface.name = f"{nic_def.nic_id}-{iface.name}"
+            iface.name = _truncate_for_field(f"{nic_def.nic_id}-{iface.name}", 64)
             iface.save()
 
         return module
@@ -2085,7 +2130,7 @@ class DeviceGenerator:
             module_bay=nested_bay,
             module_type=xcvr_mt,
             status='planned',
-            serial=f'{device.name}-{cage_name}',
+            serial=_truncate_for_field(f'{device.name}-{cage_name}', _MAX_MODULE_SERIAL_LENGTH),
         )
         module.custom_field_data = {'hedgehog_plan_id': str(self.plan.pk)}
         module.save()
@@ -2224,7 +2269,7 @@ class DeviceGenerator:
             module_bay=bay,
             module_type=xcvr_mt,
             status='planned',
-            serial=f'{device.name}-{cage_name}',
+            serial=_truncate_for_field(f'{device.name}-{cage_name}', _MAX_MODULE_SERIAL_LENGTH),
         )
         module.custom_field_data = {'hedgehog_plan_id': str(self.plan.pk)}
         module.save()

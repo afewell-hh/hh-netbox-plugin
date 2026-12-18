@@ -84,7 +84,7 @@ def _make_asym_fixtures(cls):
         breakout_id='2x400g',
         defaults={
             'from_speed': 800, 'logical_ports': 2,
-            'logical_speed': 400, 'optic_type': 'QSFP-DD',
+            'logical_speed': 400,
         },
     )
     # 1x sweep breakout: logical_ports=1 keeps port names as E1/N (no sub-index),
@@ -93,7 +93,7 @@ def _make_asym_fixtures(cls):
         breakout_id='1x800g-sweep',
         defaults={
             'from_speed': 800, 'logical_ports': 1,
-            'logical_speed': 800, 'optic_type': 'QSFP-DD',
+            'logical_speed': 800,
         },
     )
     cls.site, _ = Site.objects.get_or_create(

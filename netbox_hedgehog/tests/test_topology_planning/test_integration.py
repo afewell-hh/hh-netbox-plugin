@@ -1304,7 +1304,12 @@ class YAMLExportIntegrationTestCase(TestCase):
                 'hedgehog_roles': ['server-leaf'],
                 'native_speed': 800,
                 'uplink_ports': 4,
-                'supported_breakouts': ['1x800g', '2x400g', '4x200g']
+                'supported_breakouts': ['1x800g', '2x400g', '4x200g'],
+                # YAML generation rejects a switch whose extension has no
+                # hedgehog_profile_name. celestica-ds5000's ports 1-48 are
+                # uniformly OSFP-800G, matching this fixture's port_spec
+                # and 4x200g breakout below.
+                'hedgehog_profile_name': 'celestica-ds5000',
             }
         )
 
@@ -1326,13 +1331,29 @@ class YAMLExportIntegrationTestCase(TestCase):
             hedgehog_role=HedgehogRoleChoices.SERVER_LEAF,
             device_type_extension=cls.device_ext,
             uplink_ports_per_switch=4,
-            calculated_quantity=1
+            # The connection below uses distribution=alternating across 2 ports;
+            # with only 1 switch instance both ports land on the same switch,
+            # which DeviceGenerator/yaml_generator correctly treat as a single
+            # LACP-bundled Connection CRD rather than 2 unbundled ones. 2
+            # instances keeps each port on a distinct switch, matching this
+            # fixture's declared hedgehog_conn_type=unbundled.
+            calculated_quantity=2
         )
 
+        from netbox_hedgehog.models.topology_planning import BreakoutOption
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id='4x200g',
+            defaults={'from_speed': 800, 'logical_ports': 4, 'logical_speed': 200},
+        )
         cls.zone = SwitchPortZone.objects.create(
             switch_class=cls.switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            # Required for DeviceGenerator's port-allocation preflight --
+            # port_spec has no default (ValidationError: "Port specification
+            # cannot be empty") and this zone never had one.
+            port_spec='1-48',
+            breakout_option=breakout,
         )
 
         # Create server connection (2 ports per server, alternating distribution)
@@ -1349,6 +1370,15 @@ class YAMLExportIntegrationTestCase(TestCase):
             speed=200,
             port_type=PortTypeChoices.DATA
         )
+
+        # TopologyPlanExportView is inventory-based (DIET-139): it requires
+        # a completed GenerationState plus real Device/Cable rows, and
+        # returns 400 Bad Request otherwise. This fixture only ever created
+        # plan-level config, never generated devices -- confirmed live,
+        # every export call here 400'd before reaching any of this class's
+        # actual assertions.
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+        DeviceGenerator(cls.plan).generate_all()
 
     def setUp(self):
         """Login before each test"""
@@ -1431,6 +1461,12 @@ class YAMLExportIntegrationTestCase(TestCase):
         # Modify plan: change server quantity from 2 to 3
         self.server_class.quantity = 3
         self.server_class.save()
+
+        # Export is inventory-based (DIET-139): it reads already-generated
+        # Device/Cable rows, not live plan state, so the plan change above
+        # has no effect until devices are regenerated.
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+        DeviceGenerator(self.plan).generate_all()
 
         # Re-export
         response2 = self.client.get(url)
@@ -1601,7 +1637,8 @@ class YAMLExportMCLAGTestCase(TestCase):
                 'hedgehog_roles': ['server-leaf'],
                 'native_speed': 800,
                 'uplink_ports': 4,
-                'supported_breakouts': ['1x800g', '2x400g', '4x200g']
+                'supported_breakouts': ['1x800g', '2x400g', '4x200g'],
+                'hedgehog_profile_name': 'celestica-ds5000',
             }
         )
 
@@ -1624,13 +1661,25 @@ class YAMLExportMCLAGTestCase(TestCase):
             device_type_extension=cls.device_ext,
             uplink_ports_per_switch=4,
             mclag_pair=True,
+            # DIET-303: alternating distribution on a bundled (mclag/eslag)
+            # connection type requires redundancy_type set, or the
+            # generator silently produces zero connections of that type
+            # instead of raising -- confirmed live.
+            redundancy_type='mclag',
             calculated_quantity=2  # MCLAG pair
         )
 
+        from netbox_hedgehog.models.topology_planning import BreakoutOption
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id='4x200g',
+            defaults={'from_speed': 800, 'logical_ports': 4, 'logical_speed': 200},
+        )
         cls.zone = SwitchPortZone.objects.create(
             switch_class=cls.switch_class,
-            zone_name='server-downlinks',
+            zone_name='server',
             zone_type='server',
+            port_spec='1-48',
+            breakout_option=breakout,
         )
 
         # Create MCLAG connection (2 ports, alternating between MCLAG pair)
@@ -1646,6 +1695,10 @@ class YAMLExportMCLAGTestCase(TestCase):
             target_zone=cls.zone,
             speed=200
         )
+
+        # Export is inventory-based (DIET-139): generate devices first.
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+        DeviceGenerator(cls.plan).generate_all()
 
     def setUp(self):
         """Login before each test"""
@@ -1721,7 +1774,10 @@ class YAMLExportEdgeCaseTestCase(TestCase):
                 'hedgehog_roles': ['server-leaf'],
                 'native_speed': 800,
                 'uplink_ports': 4,
-                'supported_breakouts': ['1x800g', '2x400g', '4x200g']
+                'supported_breakouts': ['1x800g', '2x400g', '4x200g'],
+                # YAML generation rejects a switch whose extension has no
+                # hedgehog_profile_name.
+                'hedgehog_profile_name': 'celestica-ds5000',
             }
         )
 
@@ -1753,10 +1809,17 @@ class YAMLExportEdgeCaseTestCase(TestCase):
             calculated_quantity=1
         )
 
+        from netbox_hedgehog.models.topology_planning import BreakoutOption
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id='4x200g',
+            defaults={'from_speed': 800, 'logical_ports': 4, 'logical_speed': 200},
+        )
         zone = SwitchPortZone.objects.create(
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-48',
+            breakout_option=breakout,
         )
 
         # Create connection with problematic name
@@ -1772,6 +1835,10 @@ class YAMLExportEdgeCaseTestCase(TestCase):
             target_zone=zone,
             speed=200
         )
+
+        # Export is inventory-based (DIET-139): generate devices first.
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+        DeviceGenerator(self.plan).generate_all()
 
         # Export YAML
         url = reverse('plugins:netbox_hedgehog:topologyplan_export', args=[self.plan.pk])
@@ -1796,7 +1863,17 @@ class YAMLExportEdgeCaseTestCase(TestCase):
             self.assertEqual(name, name.lower(), f"Connection name '{name}' contains uppercase")
 
     def test_export_with_uncalculated_switch_quantities(self):
-        """Test that export handles plans with uncalculated switch quantities gracefully"""
+        """Export on a plan with no generated inventory fails with a clear message.
+
+        Originally written against pre-DIET-139 export behavior (auto-
+        calculate switch quantities and generate YAML directly from live
+        plan state). DIET-139 made export strictly inventory-based and
+        explicitly read-only ("removed update_plan_calculations call" --
+        see TopologyPlanExportView's docstring): it now requires completed
+        device generation first and returns 400 otherwise, regardless of
+        whether switch quantities were ever calculated. Updated to match
+        that approved, current contract instead of the old one.
+        """
         # Create server class
         server_class = PlanServerClass.objects.create(
             plan=self.plan,
@@ -1839,25 +1916,21 @@ class YAMLExportEdgeCaseTestCase(TestCase):
             speed=200
         )
 
-        # Export YAML - should auto-calculate or return meaningful YAML
+        # Export YAML without ever having generated devices
         url = reverse('plugins:netbox_hedgehog:topologyplan_export', args=[self.plan.pk])
         response = self.client.get(url)
-        self.assertEqual(response.status_code, 200)
 
-        import yaml
-        content = response.content.decode('utf-8')
-        documents = list(yaml.safe_load_all(content))
-        connection_crds = [doc for doc in documents if doc and doc.get('kind') == 'Connection']
+        self.assertEqual(response.status_code, 400,
+                        "Export without prior device generation must fail, not "
+                        "silently auto-calculate and generate from live plan state")
+        self.assertIn(b'generation', response.content.lower(),
+                     "Error message should explain that device generation is required")
 
-        # Should have connections (2 servers × 2 ports = 4 connections)
-        # Even if switch quantities weren't calculated, export should still work
-        self.assertEqual(len(connection_crds), 4,
-                        "Export should generate connections even when switch quantities uncalculated")
-
-        # Verify switch class was auto-calculated
+        # Export must not have mutated the plan as a side effect.
         switch_class.refresh_from_db()
-        self.assertIsNotNone(switch_class.calculated_quantity,
-                            "Export should auto-calculate switch quantities before generating YAML")
+        self.assertIsNone(switch_class.calculated_quantity,
+                         "Export is read-only (DIET-139) and must not auto-calculate "
+                         "switch quantities as a side effect")
 
     def test_export_requires_change_permission_due_to_auto_calculation(self):
         """Test that export requires change permission since it mutates data via auto-calculation"""
@@ -1943,10 +2016,17 @@ class YAMLExportEdgeCaseTestCase(TestCase):
             calculated_quantity=1
         )
 
+        from netbox_hedgehog.models.topology_planning import BreakoutOption
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id='4x200g',
+            defaults={'from_speed': 800, 'logical_ports': 4, 'logical_speed': 200},
+        )
         zone = SwitchPortZone.objects.create(
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-48',
+            breakout_option=breakout,
         )
 
         connection = PlanServerConnection.objects.create(
@@ -1962,6 +2042,10 @@ class YAMLExportEdgeCaseTestCase(TestCase):
             speed=200
         )
 
+        # Export is inventory-based (DIET-139): generate devices first.
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+        DeviceGenerator(self.plan).generate_all()
+
         # Export YAML
         url = reverse('plugins:netbox_hedgehog:topologyplan_export', args=[self.plan.pk])
         response = self.client.get(url)
@@ -1972,11 +2056,13 @@ class YAMLExportEdgeCaseTestCase(TestCase):
         documents = list(yaml.safe_load_all(content))
         connection_crds = [doc for doc in documents if doc and doc.get('kind') == 'Connection']
 
-        # Verify all connection names are within 63 char limit
+        # hhfab's real limit is 62, not the nominal DNS-1123 label max of 63
+        # (confirmed live against the installed hhfab v0.51.4 binary; see
+        # yaml_generator._MAX_CRD_NAME_LENGTH / issue #776).
         for crd in connection_crds:
             name = crd['metadata']['name']
-            self.assertLessEqual(len(name), 63,
-                               f"Connection name '{name}' exceeds 63 character DNS-label limit (len={len(name)})")
+            self.assertLessEqual(len(name), 62,
+                               f"Connection name '{name}' exceeds the 62 character hhfab limit (len={len(name)})")
             # Also verify it's still DNS-label safe
             self.assertRegex(name, r'^[a-z0-9]([-a-z0-9]*[a-z0-9])?$',
                            f"Connection name '{name}' is not DNS-label safe")
@@ -2036,7 +2122,10 @@ class SimplePlanE2ETestCase(TestCase):
                 'hedgehog_roles': ['server-leaf'],
                 'native_speed': 800,
                 'uplink_ports': 4,
-                'supported_breakouts': ['1x800g', '2x400g', '4x200g', '8x100g']
+                'supported_breakouts': ['1x800g', '2x400g', '4x200g', '8x100g'],
+                # YAML generation rejects a switch whose extension has no
+                # hedgehog_profile_name.
+                'hedgehog_profile_name': 'celestica-ds5000',
             }
         )
 
@@ -2098,10 +2187,19 @@ class SimplePlanE2ETestCase(TestCase):
             calculated_quantity=None  # Not yet calculated
         )
 
+        from netbox_hedgehog.models.topology_planning import BreakoutOption
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id='4x200g',
+            defaults={'from_speed': 800, 'logical_ports': 4, 'logical_speed': 200},
+        )
         zone = SwitchPortZone.objects.create(
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            # Per-zone capacity calculation requires breakout_option (ValidationError
+            # otherwise); 60 = 64 physical ports - 4 reserved for uplinks.
+            port_spec='1-60',
+            breakout_option=breakout,
         )
 
         # Step 4: Add connection: each server has 2x200G ports
@@ -2135,13 +2233,18 @@ class SimplePlanE2ETestCase(TestCase):
         self.assertIsNotNone(switch_class.calculated_quantity,
                             "Recalculate should set calculated_quantity")
 
-        # Expected calculation:
+        # Expected calculation (zone-aware breakout selection):
         # - 10 servers × 2 ports = 20 total ports needed
-        # - DS5000: 64 physical ports × 4 breakout (4x200G) = 256 logical ports
-        # - 256 - 4 uplink = 252 available ports
-        # - 20 needed ÷ 252 available = 0.079... → ceil = 1 switch
-        self.assertEqual(switch_class.calculated_quantity, 1,
-                        "Should calculate 1 switch for 10 servers × 2 ports")
+        # - 60 available physical ports (64 - 4 uplink) × 4x200G breakout = 240 logical ports
+        # - 20 needed ÷ 240 available = 0.083... → ceil = 1 switch
+        # - Alternating distribution requires >=2 switch instances → bumped to 2
+        self.assertEqual(switch_class.calculated_quantity, 2,
+                        "Should calculate 2 switches (alternating requires >=2 instances)")
+
+        # Export is inventory-based (DIET-139): it requires generated
+        # Device/Cable rows, not just calculated quantities.
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+        DeviceGenerator(plan).generate_all()
 
         # Step 6: Export YAML
         export_url = reverse('plugins:netbox_hedgehog:topologyplan_export', args=[plan.pk])
@@ -2305,10 +2408,17 @@ class MCLAGEvenCountEnforcementTestCase(TestCase):
             calculated_quantity=None
         )
 
+        from netbox_hedgehog.models.topology_planning import BreakoutOption
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id='4x200g',
+            defaults={'from_speed': 800, 'logical_ports': 4, 'logical_speed': 200},
+        )
         zone = SwitchPortZone.objects.create(
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-60',
+            breakout_option=breakout,
         )
 
         # Add connection: 2x200G per server
@@ -2335,10 +2445,11 @@ class MCLAGEvenCountEnforcementTestCase(TestCase):
                             "Calculated quantity should be set")
 
         # Verify even count enforcement
-        # Expected: 32 servers × 2 ports = 64 ports
-        # 64 physical × 4 breakout = 256 logical - 4 uplink = 252 available
-        # 64 ÷ 252 = 0.25... → ceil = 1
-        # But MCLAG requires even → round up to 2
+        # Expected: 32 servers × 2 ports = 64 ports needed
+        # 60 available physical ports (64 - 4 uplink) × 4x200G breakout = 240 logical ports
+        # 64 ÷ 240 = 0.27... → ceil = 1
+        # Alternating distribution requires >=2 switch instances → 2
+        # (already even, so MCLAG rounding is a no-op here)
         self.assertEqual(switch_class.calculated_quantity, 2,
                         "MCLAG pairing should enforce even count (round 1 up to 2)")
 
@@ -2384,10 +2495,17 @@ class MCLAGEvenCountEnforcementTestCase(TestCase):
             calculated_quantity=None
         )
 
+        from netbox_hedgehog.models.topology_planning import BreakoutOption
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id='4x200g',
+            defaults={'from_speed': 800, 'logical_ports': 4, 'logical_speed': 200},
+        )
         zone = SwitchPortZone.objects.create(
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-60',
+            breakout_option=breakout,
         )
 
         # Add connection: 2x200G per server
@@ -2412,15 +2530,13 @@ class MCLAGEvenCountEnforcementTestCase(TestCase):
         switch_class.refresh_from_db()
 
         # Expected: 128 servers × 2 ports = 256 ports needed
-        # NOTE: The calculation uses hardcoded 64 physical ports in topology_calculations.py
-        # With 1x800G fallback (no breakout): 64 logical - 4 uplink = 60 available
-        # 256 ÷ 60 = 4.26... → ceil = 5 → round up to 6 for MCLAG
-        # TODO: Once InterfaceTemplate port counting is implemented, this will use 4x200G
-        # and calculate differently (likely 2 switches)
-        self.assertEqual(switch_class.calculated_quantity, 6,
-                        "Should calculate 6 switches (5 rounded up to even for MCLAG)")
-        self.assertEqual(switch_class.effective_quantity, 6,
-                        "Effective quantity should be 6 (even)")
+        # Zone-aware breakout selection (4x200G): 60 available physical ports
+        # (64 - 4 uplink) × 4 logical ports = 240 logical ports per switch
+        # 256 ÷ 240 = 1.06... → ceil = 2, already even for MCLAG
+        self.assertEqual(switch_class.calculated_quantity, 2,
+                        "Should calculate 2 switches (already even for MCLAG)")
+        self.assertEqual(switch_class.effective_quantity, 2,
+                        "Effective quantity should be 2 (even)")
         self.assertEqual(switch_class.effective_quantity % 2, 0,
                         "Effective quantity must be even for MCLAG")
 
@@ -2535,10 +2651,17 @@ class BreakoutSelectionCorrectnessTestCase(TestCase):
             calculated_quantity=None
         )
 
+        from netbox_hedgehog.models.topology_planning import BreakoutOption
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id='4x200g',
+            defaults={'from_speed': 800, 'logical_ports': 4, 'logical_speed': 200},
+        )
         zone = SwitchPortZone.objects.create(
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-60',
+            breakout_option=breakout,
         )
 
         # Add connection: 1x200G per server
@@ -2565,16 +2688,13 @@ class BreakoutSelectionCorrectnessTestCase(TestCase):
         switch_class.refresh_from_db()
         calculated = switch_class.calculated_quantity
 
-        # Expected calculation:
-        # NOTE: Current MVP implementation uses hardcoded 64 physical ports
-        # and falls back to 1:1 (no breakout) when breakout not properly applied
-        # - 64 physical ports × 1 (fallback) = 64 logical ports
-        # - 64 - 4 uplink = 60 available ports
+        # Expected calculation (zone-aware breakout selection):
+        # - 64 - 4 uplink = 60 available physical ports
+        # - 4x200G breakout → 60 × 4 = 240 logical ports per switch
         # - 64 servers × 1 port = 64 ports needed
-        # - 64 ÷ 60 = 1.066... → ceil = 2 switches
-        # TODO: Once breakout selection is fully integrated, this should calculate 1 switch
-        self.assertEqual(calculated, 2,
-                        "Calculates 2 switches (current MVP behavior with hardcoded ports)")
+        # - 64 ÷ 240 = 0.266... → ceil = 1 switch
+        self.assertEqual(calculated, 1,
+                        "Calculates 1 switch using 4x200G breakout-aware capacity")
 
         # Verify the breakout selection happened correctly
         from netbox_hedgehog.utils.topology_calculations import determine_optimal_breakout
@@ -2624,10 +2744,17 @@ class BreakoutSelectionCorrectnessTestCase(TestCase):
             calculated_quantity=None
         )
 
+        from netbox_hedgehog.models.topology_planning import BreakoutOption
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id='2x400g',
+            defaults={'from_speed': 800, 'logical_ports': 2, 'logical_speed': 400},
+        )
         zone = SwitchPortZone.objects.create(
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-60',
+            breakout_option=breakout,
         )
 
         # Add connection: 1x400G per server
@@ -2654,15 +2781,13 @@ class BreakoutSelectionCorrectnessTestCase(TestCase):
         switch_class.refresh_from_db()
         calculated = switch_class.calculated_quantity
 
-        # Expected calculation:
-        # NOTE: Current MVP implementation uses hardcoded 64 physical ports
-        # - 64 physical ports × 1 (fallback) = 64 logical ports
-        # - 64 - 4 uplink = 60 available ports
+        # Expected calculation (zone-aware breakout selection):
+        # - 64 - 4 uplink = 60 available physical ports
+        # - 2x400G breakout → 60 × 2 = 120 logical ports per switch
         # - 128 servers × 1 port = 128 ports needed
-        # - 128 ÷ 60 = 2.133... → ceil = 3 switches
-        # TODO: Once breakout selection is fully integrated, this should calculate 2 switches
-        self.assertEqual(calculated, 3,
-                        "Calculates 3 switches (current MVP behavior with hardcoded ports)")
+        # - 128 ÷ 120 = 1.066... → ceil = 2 switches
+        self.assertEqual(calculated, 2,
+                        "Calculates 2 switches using 2x400G breakout-aware capacity")
 
         # Verify the breakout selection
         from netbox_hedgehog.utils.topology_calculations import determine_optimal_breakout
@@ -2712,10 +2837,17 @@ class BreakoutSelectionCorrectnessTestCase(TestCase):
             calculated_quantity=None
         )
 
+        from netbox_hedgehog.models.topology_planning import BreakoutOption
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id='8x100g',
+            defaults={'from_speed': 800, 'logical_ports': 8, 'logical_speed': 100},
+        )
         zone = SwitchPortZone.objects.create(
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-60',
+            breakout_option=breakout,
         )
 
         # Add connection: 1x100G per server
@@ -2742,15 +2874,13 @@ class BreakoutSelectionCorrectnessTestCase(TestCase):
         switch_class.refresh_from_db()
         calculated = switch_class.calculated_quantity
 
-        # Expected calculation:
-        # NOTE: Current MVP implementation uses hardcoded 64 physical ports
-        # - 64 physical ports × 1 (fallback) = 64 logical ports
-        # - 64 - 4 uplink = 60 available ports
+        # Expected calculation (zone-aware breakout selection):
+        # - 64 - 4 uplink = 60 available physical ports
+        # - 8x100G breakout → 60 × 8 = 480 logical ports per switch
         # - 32 servers × 1 port = 32 ports needed
-        # - 32 ÷ 60 = 0.533... → ceil = 1 switch
-        # This happens to match the expected result!
+        # - 32 ÷ 480 = 0.066... → ceil = 1 switch
         self.assertEqual(calculated, 1,
-                        "Calculates 1 switch (matches expected despite hardcoded ports)")
+                        "Calculates 1 switch using 8x100G breakout-aware capacity")
 
         # Verify the breakout selection
         from netbox_hedgehog.utils.topology_calculations import determine_optimal_breakout

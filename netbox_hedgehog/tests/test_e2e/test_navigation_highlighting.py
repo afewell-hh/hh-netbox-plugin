@@ -24,6 +24,7 @@ import os
 import time
 import unittest
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.core.management import call_command
 from django.contrib.auth import get_user_model
 
 # Conditional import - allows module to load even when Playwright isn't installed
@@ -62,7 +63,13 @@ class NavigationHighlightingE2ETestCase(StaticLiveServerTestCase):
         # Use chromium for consistent testing
         # headless=False for debugging, headless=True for CI
         headless = os.environ.get('PLAYWRIGHT_HEADLESS', 'true').lower() == 'true'
-        cls.browser = cls.playwright.chromium.launch(headless=headless)
+        # --disable-dev-shm-usage: the container's default /dev/shm (64MB)
+        # is too small for Chromium's shared memory use; without this flag
+        # the browser process crashes on launch with no catchable exception.
+        cls.browser = cls.playwright.chromium.launch(
+            headless=headless,
+            args=["--disable-dev-shm-usage"],
+        )
         cls.context = cls.browser.new_context()
 
     @classmethod
@@ -72,6 +79,23 @@ class NavigationHighlightingE2ETestCase(StaticLiveServerTestCase):
         cls.browser.close()
         cls.playwright.stop()
         super().tearDownClass()
+
+    def _fixture_teardown(self):
+        """Django derives allow_cascade from available_apps, which this
+        suite does not restrict, so it defaults to False and a plain
+        TRUNCATE fails on a tag-through table with a foreign key:
+        "cannot truncate a table referenced in a foreign key constraint".
+        Same class of issue already fixed for HardProcessLossTestCase in
+        test_interchange/test_atomicity.py, there for
+        netbox_hedgehog_vpc_tags -> netbox_hedgehog_vpc; here for
+        netbox_hedgehog_connection_tags -> netbox_hedgehog_connection.
+        """
+        for db_name in self._databases_names(include_mirrors=False):
+            call_command(
+                "flush", verbosity=0, interactive=False, database=db_name,
+                reset_sequences=False, allow_cascade=True,
+                inhibit_post_migrate=False,
+            )
 
     def setUp(self):
         """Set up test user and browser page"""
@@ -122,13 +146,18 @@ class NavigationHighlightingE2ETestCase(StaticLiveServerTestCase):
         # NetBox uses dropdown menus, so we need to click the plugin menu first
         try:
             # Click on "Plugins" or "Hedgehog" dropdown to reveal menu
-            hedgehog_menu = self.page.locator('text=Hedgehog').first
-            if hedgehog_menu.is_visible():
-                hedgehog_menu.click()
-                time.sleep(0.3)  # Wait for dropdown animation
+            sidebar = self.page.locator('#sidebar-menu')
+            hedgehog_menu = sidebar.locator('a.dropdown-toggle:has-text("Hedgehog")').first
 
-            # Find the specific link
-            link = self.page.locator(f'a:has-text("{link_text}")').first
+            # The section containing the current page is auto-expanded by
+            # NetBox already; clicking an already-open dropdown toggle
+            # closes it instead (see _is_link_active). Only click if the
+            # link isn't already showing.
+            link = sidebar.locator(f'a:has-text("{link_text}")').first
+            if not link.is_visible() and hedgehog_menu.is_visible():
+                hedgehog_menu.click()
+                self.page.wait_for_timeout(300)
+
             if link.is_visible():
                 classes = link.get_attribute('class')
                 return classes
@@ -153,16 +182,31 @@ class NavigationHighlightingE2ETestCase(StaticLiveServerTestCase):
         - (False, False): Link not found (cannot determine state)
         """
         try:
-            # Open the Hedgehog dropdown to reveal menu
-            hedgehog_menu = self.page.locator('text=Hedgehog').first
+            # Scoped to #sidebar-menu (base/layout.html): a bare
+            # text=Hedgehog/text=Dashboard locator also matches the page's
+            # own "Hedgehog NetBox Plugin Dashboard" heading and other
+            # incidental text, resolving .first to the wrong, non-clickable
+            # element -- confirmed live (7 "Hedgehog" matches on this page
+            # alone). The plugin's actual nav entry only exists in the
+            # sidebar.
+            sidebar = self.page.locator('#sidebar-menu')
+            hedgehog_menu = sidebar.locator('a.dropdown-toggle:has-text("Hedgehog")').first
             if not hedgehog_menu.is_visible():
                 return (False, False)  # Menu not found
 
-            hedgehog_menu.click()
-            time.sleep(0.3)  # Wait for dropdown animation
-
-            # Find the specific link
-            link = self.page.locator(f'a:has-text("{link_text}")').first
+            # NetBox 4.4 auto-expands the sidebar section containing the
+            # current page (aria-expanded="true", .dropdown-menu.show server-
+            # rendered) -- confirmed live. Its toggle is a real Bootstrap
+            # dropdown, so clicking it is a TOGGLE: unconditionally clicking
+            # an already-open section closes it instead, which is exactly
+            # why this previously failed only on pages under the Hedgehog
+            # menu (i.e. every page these tests actually exercise). Check
+            # visibility first and only click if the link isn't already
+            # showing.
+            link = sidebar.locator(f'a:has-text("{link_text}")').first
+            if not link.is_visible():
+                hedgehog_menu.click()
+                self.page.wait_for_timeout(300)
             if not link.is_visible():
                 return (False, False)  # Link not found after opening menu
 

@@ -27,6 +27,7 @@ import os
 import time
 import unittest
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.core.management import call_command
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from users.models import ObjectPermission
@@ -66,7 +67,13 @@ class PermissionsE2ETestCase(StaticLiveServerTestCase):
 
         cls.playwright = sync_playwright().start()
         headless = os.environ.get('PLAYWRIGHT_HEADLESS', 'true').lower() == 'true'
-        cls.browser = cls.playwright.chromium.launch(headless=headless)
+        # --disable-dev-shm-usage: the container's default /dev/shm (64MB)
+        # is too small for Chromium's shared memory use; without this flag
+        # the browser process crashes on launch with no catchable exception.
+        cls.browser = cls.playwright.chromium.launch(
+            headless=headless,
+            args=["--disable-dev-shm-usage"],
+        )
         cls.context = cls.browser.new_context()
 
     @classmethod
@@ -76,6 +83,23 @@ class PermissionsE2ETestCase(StaticLiveServerTestCase):
         cls.browser.close()
         cls.playwright.stop()
         super().tearDownClass()
+
+    def _fixture_teardown(self):
+        """Django derives allow_cascade from available_apps, which this
+        suite does not restrict, so it defaults to False and a plain
+        TRUNCATE fails on a tag-through table with a foreign key:
+        "cannot truncate a table referenced in a foreign key constraint".
+        Same class of issue already fixed for HardProcessLossTestCase in
+        test_interchange/test_atomicity.py, there for
+        netbox_hedgehog_vpc_tags -> netbox_hedgehog_vpc; here for
+        netbox_hedgehog_connection_tags -> netbox_hedgehog_connection.
+        """
+        for db_name in self._databases_names(include_mirrors=False):
+            call_command(
+                "flush", verbosity=0, interactive=False, database=db_name,
+                reset_sequences=False, allow_cascade=True,
+                inhibit_post_migrate=False,
+            )
 
     def setUp(self):
         """Set up test users and browser page"""
