@@ -476,21 +476,22 @@ class DeviceTypeExtensionUITestCase(TestCase):
         )
 
         # Create manufacturer and device types
+        # CRUD fixtures must not collide with or reuse canonical seeded devices.
         cls.manufacturer, _ = Manufacturer.objects.get_or_create(
-            name='Celestica',
-            defaults={'slug': 'celestica'}
+            name='DeviceTypeExtensionUITestCase Manufacturer',
+            defaults={'slug': 'device-extension-ui-manufacturer'}
         )
 
         cls.device_type1, _ = DeviceType.objects.get_or_create(
             manufacturer=cls.manufacturer,
             model='DS5000',
-            defaults={'slug': 'celestica-ds5000'}
+            defaults={'slug': 'device-extension-ui-ds5000'}
         )
 
         cls.device_type2, _ = DeviceType.objects.get_or_create(
             manufacturer=cls.manufacturer,
             model='TEST-DS3000',
-            defaults={'slug': 'test-ds3000'}
+            defaults={'slug': 'device-extension-ui-ds3000'}
         )
 
         # Create DeviceTypeExtensions
@@ -857,15 +858,16 @@ class SwitchPortZoneUITestCase(TestCase):
             is_superuser=False
         )
 
+        # CRUD fixtures must not collide with or reuse canonical seeded devices.
         cls.manufacturer, _ = Manufacturer.objects.get_or_create(
-            name='Celestica',
-            defaults={'slug': 'celestica'}
+            name='SwitchPortZoneUITestCase Manufacturer',
+            defaults={'slug': 'port-zone-ui-manufacturer'}
         )
 
         cls.device_type, _ = DeviceType.objects.get_or_create(
             manufacturer=cls.manufacturer,
             model='DS5000',
-            defaults={'slug': 'celestica-ds5000'}
+            defaults={'slug': 'port-zone-ui-ds5000'}
         )
 
         cls.device_type_extension, _ = DeviceTypeExtension.objects.get_or_create(
@@ -1147,6 +1149,15 @@ class SwitchPortZoneUITestCase(TestCase):
         )
         switch_class_permission.object_types.add(switch_class_ct)
         switch_class_permission.users.add(self.regular_user)
+
+        # #729 restricts Add choices to visible switch classes AND parent plans.
+        plan_permission = ObjectPermission.objects.create(
+            name='Test Zone Parent Plan View',
+            actions=['view'],
+            constraints={'pk': self.plan.pk},
+        )
+        plan_permission.object_types.add(ContentType.objects.get_for_model(TopologyPlan))
+        plan_permission.users.add(self.regular_user)
 
         self.client.login(username='regular', password='regular123')
 

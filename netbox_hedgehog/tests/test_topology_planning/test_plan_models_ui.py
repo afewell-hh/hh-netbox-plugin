@@ -770,15 +770,16 @@ class PlanSwitchClassUITestCase(TestCase):
             is_superuser=False
         )
 
+        # CRUD fixtures must not collide with or reuse canonical seeded devices.
         cls.manufacturer, _ = Manufacturer.objects.get_or_create(
-            name='Celestica',
-            defaults={'slug': 'celestica'}
+            name='PlanSwitchClassUITestCase Manufacturer',
+            defaults={'slug': 'plan-switch-ui-manufacturer'}
         )
 
         cls.switch_device_type, _ = DeviceType.objects.get_or_create(
             manufacturer=cls.manufacturer,
             model='DS5000',
-            defaults={'slug': 'celestica-ds5000'}
+            defaults={'slug': 'plan-switch-ui-ds5000'}
         )
 
         cls.device_type_extension, _ = DeviceTypeExtension.objects.get_or_create(
