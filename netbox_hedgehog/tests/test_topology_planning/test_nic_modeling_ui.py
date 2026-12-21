@@ -1,11 +1,8 @@
 """
 Integration tests for PlanServerConnection NIC modeling UI (DIET-294).
 
-Rewritten for new schema: nic FK replaces nic_module_type on PlanServerConnection.
-All tests fail RED until GREEN implementation adds PlanServerNIC and updates
-PlanServerConnection to use the nic FK.
-
-11 tests covering AGENTS.md minimum UX-accurate flows.
+NIC selection uses PlanServerNIC; optional transceiver intent uses ModuleType
+under #473/#474. These tests exercise real CRUD requests and permissions.
 """
 
 from django.test import TestCase, Client
@@ -33,7 +30,7 @@ User = get_user_model()
 
 
 class NICModelingUITestCase(TestCase):
-    """Integration tests for PlanServerConnection NIC modeling UI (11 tests)."""
+    """Integration tests for PlanServerConnection NIC modeling UI."""
 
     @classmethod
     def setUpTestData(cls):
@@ -323,10 +320,9 @@ class NICModelingUITestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'nic-fe')
 
-    def test_edit_workflow_updates_nic_and_transceiver_fields(self):
+    def test_edit_workflow_sets_optional_transceiver_intent(self):
         url = reverse('plugins:netbox_hedgehog:planserverconnection_edit', args=[self.connection.pk])
-        # DIET-450: cage_type must match transceiver_module_type attribute_data.
-        # xcvr_mt is XCVR-QSFP112-MMF-TEST → cage_type='QSFP112', medium='MMF'.
+        self.assertIsNone(self.connection.transceiver_module_type_id)
         data = {
             'server_class': self.server_class.pk,
             'connection_id': 'fe',
@@ -338,17 +334,24 @@ class NICModelingUITestCase(TestCase):
             'target_zone': self.zone.pk,
             'speed': 200,
             'port_type': 'data',
-            'cage_type': 'QSFP112',
-            'medium': 'MMF',
-            'connector': '',
-            'standard': '',
             'transceiver_module_type': self.xcvr_mt.pk,
             'tags': [],
         }
         response = self.client.post(url, data)
         self.assertEqual(response.status_code, 302)
         self.connection.refresh_from_db()
-        self.assertEqual(self.connection.cage_type, 'QSFP112')
+        self.assertEqual(self.connection.nic_id, self.nic.pk)
+        self.assertEqual(self.connection.transceiver_module_type_id, self.xcvr_mt.pk)
+        response = self.client.get(reverse(
+            'plugins:netbox_hedgehog:planserverconnection_detail',
+            args=[self.connection.pk],
+        ))
+        self.assertContains(
+            response,
+            '<tr><th scope="row">Transceiver SKU</th>'
+            f'<td>{self.xcvr_mt.manufacturer} {self.xcvr_mt.model}</td></tr>',
+            html=True,
+        )
 
     def test_delete_workflow_removes_connection(self):
         conn = PlanServerConnection.objects.create(
