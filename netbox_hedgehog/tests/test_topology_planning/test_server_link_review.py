@@ -613,10 +613,14 @@ class TestServerLinkReviewIntegration(TestCase):
         conn = _make_connection(self.sc, zone, speed=800, xcvr=xcvr)
         resp = self.client.get(self._url())
         self.assertEqual(resp.status_code, 200)
+        rows = resp.context['server_link_review'].rows
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].connection_id, conn.connection_id)
         self.assertEqual(
-            [(row.connection_pk, row.outcome) for row in resp.context['server_link_review'].rows],
-            [(conn.pk, 'match')],
+            rows[0].edit_connection_url,
+            reverse('plugins:netbox_hedgehog:planserverconnection_edit', args=[conn.pk]),
         )
+        self.assertEqual(rows[0].outcome, 'match')
         self.assertContains(
             resp, '<span class="badge bg-success text-white">match</span>', html=True,
         )
