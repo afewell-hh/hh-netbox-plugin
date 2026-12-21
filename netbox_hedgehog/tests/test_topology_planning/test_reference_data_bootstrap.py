@@ -698,3 +698,74 @@ class FullSwitchCatalogBootstrapTestCase(TestCase):
             f"Expected 21 required switch slugs; found {present}. "
             f"Missing (seam: missing files + DS5000-only filter): {missing}",
         )
+
+
+class OSFPBootstrapRecoveryTestCase(TestCase):
+    """#781: bootstrap must restore #434 optics without replaying migrations."""
+
+    MODELS = ('OSFP-400G-DR4', 'OSFP-200G-DR4')
+
+    def _seed(self):
+        call_command('load_diet_reference_data', stdout=StringIO(), stderr=StringIO())
+
+    def _assert_optics(self):
+        ids = {}
+        for model, speed in zip(self.MODELS, (400, 200)):
+            with self.subTest(model=model):
+                optic = ModuleType.objects.get(manufacturer__name='Generic', model=model)
+                self.assertIsNotNone(optic.profile)
+                self.assertEqual(optic.profile.name, 'Network Transceiver')
+                # Explicit #434 / migration0048 expectations, independent of seed_catalog.
+                self.assertEqual(optic.attribute_data, {
+                    'cage_type': 'OSFP', 'medium': 'SMF', 'connector': 'MPO-12',
+                    'wavelength_nm': 1310, 'standard': f'{speed}GBASE-DR4',
+                    'reach_class': 'DR', 'lane_count': 4,
+                    'host_serdes_gbps_per_lane': speed // 4,
+                    'optical_lane_pattern': 'DR4', 'gearbox_present': False,
+                    'cable_assembly_type': 'none', 'breakout_topology': '1x',
+                })
+                self.assertFalse(optic.interfacetemplates.exists())
+                ids[model] = optic.pk
+        self.assertEqual(len(ids), 2)
+        return ids
+
+    def test_bootstrap_restores_missing_optics_and_is_idempotent(self):
+        # Transactional test DB only: simulate these two records being absent.
+        ModuleType.objects.filter(
+            manufacturer__name='Generic', model__in=self.MODELS,
+        ).delete()
+        self._seed()
+        first_ids = self._assert_optics()
+        self._seed()
+        self.assertEqual(self._assert_optics(), first_ids)
+
+    def test_bootstrap_repairs_placeholders_before_real_xoc_case_ingestion(self):
+        generic, _ = Manufacturer.objects.get_or_create(
+            name='Generic', defaults={'slug': 'generic'},
+        )
+        ids = {}
+        for model in self.MODELS:
+            optic, _ = ModuleType.objects.update_or_create(
+                manufacturer=generic, model=model,
+                defaults={'profile': None, 'attribute_data': {}},
+            )
+            # Migration0049's invariant: optics must not add host interfaces.
+            InterfaceTemplate.objects.get_or_create(
+                module_type=optic, name='legacy-port0', defaults={'type': 'other'},
+            )
+            ids[model] = optic.pk
+        self._seed()
+        self.assertEqual(self._assert_optics(), ids)
+
+        call_command(
+            'apply_diet_test_case', '--case', 'training_xoc64_1xopg64_mesh_conv_sh',
+            stdout=StringIO(), stderr=StringIO(),
+        )
+        from netbox_hedgehog.models.topology_planning import PlanServerConnection, TopologyPlan
+        plan = TopologyPlan.objects.get(
+            custom_field_data__yaml_case_id='training_xoc64_1xopg64_mesh_conv_sh',
+        )
+        models = set(PlanServerConnection.objects.filter(
+            server_class__plan=plan,
+        ).values_list('transceiver_module_type__model', flat=True))
+        self.assertTrue(set(self.MODELS).issubset(models), models)
