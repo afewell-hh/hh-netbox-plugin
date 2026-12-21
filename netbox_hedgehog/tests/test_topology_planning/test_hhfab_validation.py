@@ -8,16 +8,21 @@ Per AGENTS.md TDD requirements, these tests validate:
 - Validation failure detection
 """
 
+import hashlib
+import tempfile
 import unittest
 from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
 from django.test import TestCase
 from django.core.management import call_command
-from django.contrib.auth import get_user_model
+from django.core.management.base import CommandError
 
 from netbox_hedgehog.models.topology_planning import TopologyPlan
 from netbox_hedgehog.services import hhfab
 
-User = get_user_model()
+from .test_export_hhfab_gate import _HHFabGateBase
+from .test_hhfab_context_unit import FABRIC_YAML
 
 
 class HHFabValidationHelperTestCase(TestCase):
@@ -88,138 +93,72 @@ spec:
         self.assertIsInstance(available, bool)
 
 
-class ValidateWiringYAMLCommandTestCase(TestCase):
-    """Test the validate_wiring_yaml management command."""
+class ValidateWiringYAMLCommandTestCase(_HHFabGateBase):
+    """Real generated inventory and native validation; no success-by-warning."""
 
-    @classmethod
-    def setUpTestData(cls):
-        """Create test user and plan."""
-        cls.user = User.objects.create_user(
-            username='testuser',
-            is_staff=True,
-            is_superuser=True
-        )
+    def _validate(self, **options):
+        out = StringIO()
+        call_command('validate_wiring_yaml', str(self.plan.pk), stdout=out, **options)
+        return out.getvalue()
 
-    def setUp(self):
-        """Create fresh plan for each test."""
-        self.plan = TopologyPlan.objects.create(
-            name='Test Validation Plan',
-            customer_name='Test Customer',
-            created_by=self.user
-        )
+    def _assert_native_success(self, output):
+        self.assertIn(f'[PASS] Validation PASSED for plan {self.plan.pk}', output)
+        self.assertIn('[OK] Validation complete', output)
+        self.assertNotIn('[FAIL]', output)
+        self.assertNotIn('Skipping validation', output)
 
     def test_command_requires_plan_id(self):
-        """Verify command fails without plan ID."""
-        from django.core.management.base import CommandError
-
-        out = StringIO()
-        err = StringIO()
-
         with self.assertRaises(CommandError):
-            call_command('validate_wiring_yaml', stdout=out, stderr=err)
+            call_command('validate_wiring_yaml', stdout=StringIO(), stderr=StringIO())
 
     def test_command_accepts_plan_id(self):
-        """Verify command accepts plan ID and executes."""
-        out = StringIO()
-        err = StringIO()
-
-        # Should not raise exception
-        call_command(
-            'validate_wiring_yaml',
-            str(self.plan.pk),
-            stdout=out,
-            stderr=err
-        )
-
-        output = out.getvalue()
-
-        # Should contain some output
-        self.assertGreater(len(output), 0)
-
-        # Should mention the plan
-        self.assertIn(str(self.plan.pk), output)
+        output = self._validate()
+        self.assertIn(f'{self.plan.name} (ID: {self.plan.pk})', output)
+        self._assert_native_success(output)
 
     def test_command_handles_missing_hhfab_gracefully(self):
-        """Verify command skips validation when hhfab is not installed."""
-        out = StringIO()
-
-        call_command(
-            'validate_wiring_yaml',
-            str(self.plan.pk),
-            stdout=out
-        )
-
-        output = out.getvalue()
-
-        # If hhfab is not available, should mention it
-        if not hhfab.is_hhfab_available():
-            self.assertIn('hhfab', output.lower())
-            self.assertIn('not', output.lower())
+        """Force only tool absence; real YAML generation still runs."""
+        with patch.object(hhfab, 'is_hhfab_available', return_value=False):
+            output = self._validate(show_yaml=True)
+        self.assertIn('WARNING: hhfab CLI not found in PATH. Skipping validation.', output)
+        self.assertIn('Generated YAML:', output)
+        for kind in ('Switch', 'Server', 'Connection'):
+            self.assertIn(f'kind: {kind}', output)
+        self.assertNotIn('[PASS]', output)
+        self.assertNotIn('[OK] Validation complete', output)
 
     def test_command_validates_generated_yaml(self):
-        """Verify command generates YAML and runs validation."""
-        out = StringIO()
-
-        call_command(
-            'validate_wiring_yaml',
-            str(self.plan.pk),
-            stdout=out
-        )
-
-        output = out.getvalue()
-
-        # Should mention validation
-        self.assertIn('validat', output.lower())
+        output = self._validate(show_yaml=True)
+        self._assert_native_success(output)
+        for kind in ('Switch', 'Server', 'Connection'):
+            self.assertIn(f'kind: {kind}', output)
 
     def test_command_with_invalid_plan_id(self):
-        """Verify command fails with helpful error for invalid plan ID."""
-        out = StringIO()
-        err = StringIO()
+        with self.assertRaisesMessage(CommandError, 'TopologyPlan with ID 999999 does not exist'):
+            call_command('validate_wiring_yaml', '999999', stdout=StringIO())
 
-        with self.assertRaises(Exception):
-            call_command(
-                'validate_wiring_yaml',
-                '999999',  # Non-existent plan
-                stdout=out,
-                stderr=err
-            )
-
-    @unittest.skipUnless(hhfab.is_hhfab_available(), "hhfab not installed")
     def test_command_reports_validation_success(self):
-        """Verify command reports success when hhfab validates successfully."""
-        out = StringIO()
-
-        call_command(
-            'validate_wiring_yaml',
-            str(self.plan.pk),
-            stdout=out
-        )
-
-        output = out.getvalue()
-
-        # Should indicate success or failure
-        self.assertTrue(
-            'success' in output.lower() or
-            'valid' in output.lower() or
-            'fail' in output.lower() or
-            'error' in output.lower()
-        )
+        self._assert_native_success(self._validate())
 
     def test_command_with_verbose_flag(self):
-        """Verify command supports verbosity flag."""
-        out = StringIO()
+        output = self._validate(verbosity=2)
+        self._assert_native_success(output)
+        self.assertIn('Generating wiring YAML from NetBox inventory...', output)
+        self.assertIn('Wiring YAML SHA256:', output)
 
-        call_command(
-            'validate_wiring_yaml',
-            str(self.plan.pk),
-            verbosity=2,
-            stdout=out
-        )
-
-        output = out.getvalue()
-
-        # Verbose output should be longer
-        self.assertGreater(len(output), 0)
+    def test_native_rejection_raises_without_reporting_success(self):
+        """Native hhfab must refuse wiring whose explicit Fabric has the wrong name."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fabric.yaml'
+            path.write_text(FABRIC_YAML.replace('name: default', 'name: another-fabric', 1))
+            output = StringIO()
+            with self.assertRaisesMessage(CommandError, 'hhfab validation failed'):
+                call_command('validate_wiring_yaml', str(self.plan.pk),
+                             '--fabric-config', str(path), stdout=output)
+        self.assertIn('[FAIL] Validation FAILED', output.getvalue())
+        self.assertIn('fabric default not found', output.getvalue())
+        self.assertNotIn('[PASS]', output.getvalue())
+        self.assertNotIn('[OK] Validation complete', output.getvalue())
 
 
 # =============================================================================
@@ -535,16 +474,6 @@ spec:
             f"(HydrationStatusPartial). If this passes, hhfab's hydration behavior changed. "
             f"stdout: {stdout.strip()}\nstderr: {stderr.strip()}",
         )
-
-
-# Explicit Fabric input is caller-owned; these constants are test data only.
-from pathlib import Path
-import hashlib
-import tempfile
-from unittest.mock import patch
-
-from .test_hhfab_context_unit import FABRIC_YAML
-from .test_export_hhfab_gate import _HHFabGateBase
 
 
 class ExplicitFabricCommandHandoffTestCase(TestCase):
