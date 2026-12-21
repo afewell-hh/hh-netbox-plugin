@@ -236,6 +236,8 @@ class CalculateSwitchQuantityTestCase(TestCase):
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-60',
+            breakout_option=BreakoutOption.objects.get(breakout_id='4x200g'),
         )
         PlanServerConnection.objects.create(
             server_class=server_class,
@@ -244,7 +246,7 @@ class CalculateSwitchQuantityTestCase(TestCase):
             port_index=0,
             ports_per_connection=2,
             hedgehog_conn_type='unbundled',
-            distribution='alternating',
+            distribution='same-switch',
             target_zone=zone,
             speed=200
         )
@@ -254,10 +256,17 @@ class CalculateSwitchQuantityTestCase(TestCase):
 
         # Expected calculation:
         # - 32 servers × 2 ports = 64 total ports needed
-        # - 64 physical ports × 4 breakout (4x200G) = 256 logical ports
-        # - 256 - 4 uplink = 252 available ports
-        # - 64 needed ÷ 252 available = 0.25... → ceil = 1 switch
+        # - Server cages 1-60 × 4 lanes = 240 logical ports
+        # - Cages 61-64 are reserved for uplinks, outside this server zone
+        # - ceil(64 / 240) = 1 switch for same-switch placement
         self.assertEqual(result, 1)
+
+        # #244/#303: changing placement alone requires two switch instances,
+        # without inventing an MCLAG/ESLAG protocol for unbundled links.
+        connection = PlanServerConnection.objects.get(server_class=server_class, connection_id='FE-001')
+        connection.distribution = 'alternating'
+        connection.save()
+        self.assertEqual(calculate_switch_quantity(switch_class), 2)
 
     def test_calculate_requires_two_switches(self):
         """Test calculation requiring 2 switches due to port demand"""
@@ -286,6 +295,8 @@ class CalculateSwitchQuantityTestCase(TestCase):
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-60',
+            breakout_option=BreakoutOption.objects.get(breakout_id='4x200g'),
         )
         PlanServerConnection.objects.create(
             server_class=server_class,
@@ -294,7 +305,7 @@ class CalculateSwitchQuantityTestCase(TestCase):
             port_index=0,
             ports_per_connection=2,
             hedgehog_conn_type='unbundled',
-            distribution='alternating',
+            distribution='same-switch',
             target_zone=zone,
             speed=200
         )
@@ -304,9 +315,9 @@ class CalculateSwitchQuantityTestCase(TestCase):
 
         # Expected calculation:
         # - 128 servers × 2 ports = 256 total ports needed
-        # - 64 physical ports × 4 breakout (4x200G) = 256 logical ports
-        # - 256 - 4 uplink = 252 available ports
-        # - 256 needed ÷ 252 available = 1.015... → ceil = 2 switches
+        # - Server cages 1-60 × 4 lanes = 240 logical ports
+        # - Cages 61-64 are reserved for uplinks, outside this server zone
+        # - ceil(256 / 240) = 2 switches, without an alternating floor
         self.assertEqual(result, 2)
 
     def test_mclag_even_count_enforcement(self):
@@ -336,6 +347,8 @@ class CalculateSwitchQuantityTestCase(TestCase):
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-60',
+            breakout_option=BreakoutOption.objects.get(breakout_id='4x200g'),
         )
         PlanServerConnection.objects.create(
             server_class=server_class,
@@ -343,8 +356,8 @@ class CalculateSwitchQuantityTestCase(TestCase):
             nic=get_test_server_nic(server_class),
             port_index=0,
             ports_per_connection=2,
-            hedgehog_conn_type='mclag',
-            distribution='alternating',
+            hedgehog_conn_type='unbundled',
+            distribution='same-switch',
             target_zone=zone,
             speed=200
         )
@@ -373,6 +386,8 @@ class CalculateSwitchQuantityTestCase(TestCase):
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-60',
+            breakout_option=BreakoutOption.objects.get(breakout_id='4x200g'),
         )
 
         # Create GPU server class: 32 servers × 2 ports
@@ -386,7 +401,7 @@ class CalculateSwitchQuantityTestCase(TestCase):
         PlanServerConnection.objects.create(
             server_class=gpu_server_class,
             connection_id='FE-GPU',
-            nic=get_test_server_nic(server_class),
+            nic=get_test_server_nic(gpu_server_class),
             port_index=0,
             ports_per_connection=2,
             hedgehog_conn_type='unbundled',
@@ -405,7 +420,7 @@ class CalculateSwitchQuantityTestCase(TestCase):
         PlanServerConnection.objects.create(
             server_class=storage_server_class,
             connection_id='FE-STORAGE',
-            nic=get_test_server_nic(server_class),
+            nic=get_test_server_nic(storage_server_class),
             port_index=0,
             ports_per_connection=2,
             hedgehog_conn_type='bundled',
@@ -421,9 +436,14 @@ class CalculateSwitchQuantityTestCase(TestCase):
         # - GPU: 32 × 2 = 64 ports
         # - Storage: 16 × 2 = 32 ports
         # - Total: 96 ports needed
-        # - 64 physical × 4 breakout = 256 logical - 4 uplink = 252 available
-        # - 96 ÷ 252 = 0.38... → ceil = 1 switch
+        # - 60 server cages × 4 lanes = 240 logical ports
+        # - ceil(96 / 240) = 1 switch
         self.assertEqual(result, 1)
+
+        gpu_server_class.quantity = 112
+        gpu_server_class.save()
+        # GPU 224 + storage 32 = 256 > 240. Ignoring either class would yield 1.
+        self.assertEqual(calculate_switch_quantity(switch_class), 2)
 
     def test_no_connections_returns_zero(self):
         """Test that switch with no connections calculates to 0"""
@@ -445,51 +465,37 @@ class CalculateSwitchQuantityTestCase(TestCase):
         self.assertEqual(result, 0)
 
     def test_uplink_ports_reduce_available_capacity(self):
-        """Test that uplink ports are correctly subtracted from available ports"""
-        # Create switch class with many uplink ports
+        """Four reserved cages leave 240 server lanes, not 252 (#319)."""
         switch_class = PlanSwitchClass.objects.create(
-            plan=self.plan,
-            switch_class_id='fe-leaf',
-            fabric='frontend',
-            hedgehog_role='server-leaf',
-            device_type_extension=self.switch_extension,
-            uplink_ports_per_switch=64,  # Use all physical ports for uplinks
-            mclag_pair=False
+            plan=self.plan, switch_class_id='fe-leaf', fabric='frontend',
+            hedgehog_role='server-leaf', device_type_extension=self.switch_extension,
+            uplink_ports_per_switch=4, mclag_pair=False,
         )
-
-        # Create server class: 1 server
         server_class = PlanServerClass.objects.create(
-            plan=self.plan,
-            server_class_id='GPU-B200',
-            server_device_type=self.server_device_type,
-            quantity=1
+            plan=self.plan, server_class_id='GPU-B200',
+            server_device_type=self.server_device_type, quantity=240,
         )
-
-        # Create connection: 1 port
         zone = SwitchPortZone.objects.create(
-            switch_class=switch_class,
-            zone_name='server-downlinks',
-            zone_type='server',
+            switch_class=switch_class, zone_name='server-downlinks', zone_type='server',
+            port_spec='1-60',
+            breakout_option=BreakoutOption.objects.get(breakout_id='4x200g'),
+        )
+        SwitchPortZone.objects.create(
+            switch_class=switch_class, zone_name='spine-uplinks', zone_type='uplink',
+            port_spec='61-64',
+            breakout_option=BreakoutOption.objects.get(breakout_id='1x800g'),
         )
         PlanServerConnection.objects.create(
-            server_class=server_class,
-            connection_id='FE-001',
-            nic=get_test_server_nic(server_class),
-            port_index=0,
-            ports_per_connection=1,
-            hedgehog_conn_type='unbundled',
-            distribution='same-switch',
-            target_zone=zone,
-            speed=200
+            server_class=server_class, connection_id='FE-001',
+            nic=get_test_server_nic(server_class), port_index=0,
+            ports_per_connection=1, hedgehog_conn_type='unbundled',
+            distribution='same-switch', target_zone=zone, speed=200,
         )
-
-        # Calculate switch quantity
-        result = calculate_switch_quantity(switch_class)
-
-        # Expected: With 64 uplink ports reserved,
-        # 64 physical × 4 breakout = 256 logical - 64 uplink = 192 available
-        # 1 port needed ÷ 192 available = ceil(0.005) = 1 switch
-        self.assertEqual(result, 1)
+        # Full capacity fits; one more lane must require another switch.
+        self.assertEqual(calculate_switch_quantity(switch_class), 1)
+        server_class.quantity = 241
+        server_class.save()
+        self.assertEqual(calculate_switch_quantity(switch_class), 2)
 
     def test_rail_optimized_distribution_allows_rail_sharing(self):
         """Test rail-optimized connections allow multiple rails per switch"""
@@ -1325,6 +1331,8 @@ class EdgeCaseValidationTestCase(TestCase):
             switch_class=be_rail_leaf,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-32',
+            breakout_option=BreakoutOption.objects.get(breakout_id='2x400g'),
         )
         for rail in range(3):
             PlanServerConnection.objects.create(
@@ -1610,6 +1618,8 @@ class UpdatePlanCalculationsErrorHandlingTestCase(TestCase):
             switch_class=be_rail_leaf,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-32',
+            breakout_option=BreakoutOption.objects.get(breakout_id='2x400g'),
         )
         for rail in range(3):
             PlanServerConnection.objects.create(
@@ -1671,6 +1681,8 @@ class UpdatePlanCalculationsErrorHandlingTestCase(TestCase):
             switch_class=fe_leaf,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-32',
+            breakout_option=BreakoutOption.objects.get(breakout_id='4x200g'),
         )
         PlanServerConnection.objects.create(
             server_class=server_class,
@@ -1701,6 +1713,8 @@ class UpdatePlanCalculationsErrorHandlingTestCase(TestCase):
             switch_class=be_rail_leaf,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-32',
+            breakout_option=BreakoutOption.objects.get(breakout_id='2x400g'),
         )
 
         gpu_server = PlanServerClass.objects.create(
@@ -1718,7 +1732,7 @@ class UpdatePlanCalculationsErrorHandlingTestCase(TestCase):
             PlanServerConnection.objects.create(
                 server_class=gpu_server,
                 connection_id=f'be-rail-{rail}',
-                nic=get_test_server_nic(server_class),
+                nic=get_test_server_nic(gpu_server),
                 port_index=0,
                 connection_name=f'backend-rail-{rail}',
                 ports_per_connection=1,
@@ -1771,6 +1785,8 @@ class UpdatePlanCalculationsErrorHandlingTestCase(TestCase):
             switch_class=fe_leaf,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-32',
+            breakout_option=BreakoutOption.objects.get(breakout_id='4x200g'),
         )
         PlanServerConnection.objects.create(
             server_class=server_class,
@@ -1868,12 +1884,14 @@ class UpdatePlanCalculationsErrorHandlingTestCase(TestCase):
             switch_class=be_rail_leaf,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-32',
+            breakout_option=BreakoutOption.objects.get(breakout_id='2x400g'),
         )
         for rail in range(3):
             PlanServerConnection.objects.create(
                 server_class=gpu_server,
                 connection_id=f'be-rail-{rail}',
-                nic=get_test_server_nic(server_class),
+                nic=get_test_server_nic(gpu_server),
                 port_index=0,
                 connection_name=f'backend-rail-{rail}',
                 ports_per_connection=1,
@@ -1941,6 +1959,8 @@ class UpdatePlanCalculationsErrorHandlingTestCase(TestCase):
             switch_class=fe_leaf,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-32',
+            breakout_option=BreakoutOption.objects.get(breakout_id='4x200g'),
         )
         PlanServerConnection.objects.create(
             server_class=server_class,
@@ -1991,8 +2011,8 @@ class ZoneBasedCapacityIntegrationTestCase(TestCase):
                 type=port_type
             )
 
-    def test_calculate_switch_quantity_uses_actual_port_count_for_ds3000(self):
-        """DS3000 (32 ports) should size leaf count based on 32 ports."""
+    def test_calculate_switch_quantity_uses_ds3000_server_zone_capacity(self):
+        """DS3000: 28 server cages + 4 reserved uplinks; ceil(100/28) = 4."""
         device_type = DeviceType.objects.create(
             manufacturer=self.manufacturer,
             model='DS3000',
@@ -2034,6 +2054,8 @@ class ZoneBasedCapacityIntegrationTestCase(TestCase):
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-28',
+            breakout_option=BreakoutOption.objects.get(breakout_id='1x100g'),
         )
         PlanServerConnection.objects.create(
             server_class=server_class,
