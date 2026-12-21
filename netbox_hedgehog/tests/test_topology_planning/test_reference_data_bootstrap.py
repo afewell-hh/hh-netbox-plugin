@@ -765,7 +765,14 @@ class OSFPBootstrapRecoveryTestCase(TestCase):
         plan = TopologyPlan.objects.get(
             custom_field_data__yaml_case_id='training_xoc64_1xopg64_mesh_conv_sh',
         )
-        models = set(PlanServerConnection.objects.filter(
-            server_class__plan=plan,
-        ).values_list('transceiver_module_type__model', flat=True))
-        self.assertTrue(set(self.MODELS).issubset(models), models)
+        scale_out = PlanServerConnection.objects.get(
+            server_class__plan=plan, server_class__server_class_id='compute_xpu',
+            connection_id='scale-out',
+        )
+        self.assertEqual(scale_out.transceiver_module_type_id, ids['OSFP-400G-DR4'])
+        soc_storage = PlanServerConnection.objects.get(
+            server_class__plan=plan, server_class__server_class_id='compute_xpu',
+            connection_id='soc-storage',
+        )
+        # Preserve current case intent; the older #434 shorthand is not its current mapping.
+        self.assertEqual(soc_storage.transceiver_module_type.model, 'QSFP112-200GBASE-SR2')
