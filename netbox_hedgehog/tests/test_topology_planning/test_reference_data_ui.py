@@ -1150,6 +1150,15 @@ class SwitchPortZoneUITestCase(TestCase):
         switch_class_permission.object_types.add(switch_class_ct)
         switch_class_permission.users.add(self.regular_user)
 
+        # #729 restricts Add choices to visible switch classes AND parent plans.
+        plan_permission = ObjectPermission.objects.create(
+            name='Test Zone Parent Plan View',
+            actions=['view'],
+            constraints={'pk': self.plan.pk},
+        )
+        plan_permission.object_types.add(ContentType.objects.get_for_model(TopologyPlan))
+        plan_permission.users.add(self.regular_user)
+
         self.client.login(username='regular', password='regular123')
 
         url = reverse('plugins:netbox_hedgehog:switchportzone_list')
