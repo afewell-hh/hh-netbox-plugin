@@ -610,9 +610,20 @@ class TestServerLinkReviewIntegration(TestCase):
         """Matching rows use a success badge."""
         xcvr = get_test_transceiver_module_type()
         zone = _make_zone(self.sw, self.bo_1x, name='slr-match-row', xcvr=xcvr)
-        _make_connection(self.sc, zone, speed=800, xcvr=xcvr)
+        conn = _make_connection(self.sc, zone, speed=800, xcvr=xcvr)
         resp = self.client.get(self._url())
-        self.assertContains(resp, '<span class="badge bg-success">match</span>', html=True)
+        self.assertEqual(resp.status_code, 200)
+        rows = resp.context['server_link_review'].rows
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].connection_id, conn.connection_id)
+        self.assertEqual(
+            rows[0].edit_connection_url,
+            reverse('plugins:netbox_hedgehog:planserverconnection_edit', args=[conn.pk]),
+        )
+        self.assertEqual(rows[0].outcome, 'match')
+        self.assertContains(
+            resp, '<span class="badge bg-success text-white">match</span>', html=True,
+        )
 
     def test_blocked_row_has_danger_class(self):
         """Blocked rows use a danger badge."""
