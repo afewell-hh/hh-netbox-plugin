@@ -1,11 +1,8 @@
 """
-RED tests for PlanServerNIC model and updated PlanServerConnection schema (DIET-294).
+Integration tests for PlanServerNIC and connection NIC/transceiver intent.
 
-All tests fail until Phase 4 GREEN implementation:
-- PlanServerNIC model does not exist yet
-- PlanServerConnection.nic FK does not exist yet
-- PlanServerConnection.cage_type/medium/connector/standard do not exist yet
-- hedgehog_transceiver_spec custom field does not exist yet
+Under #473/#474, optional transceiver_module_type is the sole transceiver
+intent authority; legacy flat properties are not connection model fields.
 """
 
 from django.test import TestCase, Client
@@ -258,7 +255,7 @@ class PlanServerConnectionNICFKTestCase(TestCase):
             target_zone=self.zone,
             speed=200,
             port_type='data',
-            transceiver_module_type=get_test_transceiver_module_type(),  # DIET-466: required
+            transceiver_module_type=get_test_transceiver_module_type(),  # Optional explicit intent
         )
         defaults.update(kwargs)
         return PlanServerConnection(**defaults)
@@ -291,32 +288,41 @@ class PlanServerConnectionNICFKTestCase(TestCase):
             conn.full_clean()
         self.assertIn('nic', ctx.exception.message_dict)
 
-    def test_connection_transceiver_fields_stored(self):
-        """DIET-466: transceiver_module_type is required; cage/medium/connector/standard are stored."""
-        # _make_connection includes transceiver_module_type by default (QSFP112/MMF).
-        # cage_type and medium must match the transceiver's attribute_data.
+    def test_connection_transceiver_intent_stored_as_module_type(self):
+        """#474: persist the FK; properties belong to the selected ModuleType."""
+        transceiver = get_test_transceiver_module_type()
         conn = self._make_connection(
-            connection_id='conn-xcvr',
-            cage_type='QSFP112', medium='MMF', connector='MPO-12', standard='200GBASE-SR4',
+            connection_id='conn-xcvr', transceiver_module_type=transceiver,
         )
         conn.full_clean()
         conn.save()
         conn.refresh_from_db()
-        self.assertEqual(conn.cage_type, 'QSFP112')
-        self.assertEqual(conn.medium, 'MMF')
-        self.assertEqual(conn.connector, 'MPO-12')
-        self.assertEqual(conn.standard, '200GBASE-SR4')
+        self.assertEqual(conn.transceiver_module_type_id, transceiver.pk)
+        expected = {
+            'cage_type': 'QSFP112', 'medium': 'MMF',
+            'connector': 'MPO-12', 'standard': '200GBASE-SR4',
+        }
+        model_fields = {field.name for field in PlanServerConnection._meta.get_fields()}
+        for name, value in expected.items():
+            with self.subTest(property=name):
+                self.assertNotIn(name, model_fields)
+                self.assertEqual(conn.transceiver_module_type.attribute_data[name], value)
 
-    def test_connection_transceiver_fields_rendered_in_detail_view(self):
+    def test_connection_transceiver_sku_rendered_in_detail_view(self):
+        transceiver = get_test_transceiver_module_type()
         conn = self._make_connection(
-            connection_id='conn-render',
-            cage_type='QSFP112', medium='MMF',
+            connection_id='conn-render', transceiver_module_type=transceiver,
         )
+        conn.full_clean()
         conn.save()
         url = reverse('plugins:netbox_hedgehog:planserverconnection_detail', args=[conn.pk])
         response = self.client.get(url)
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'QSFP112')
+        self.assertContains(
+            response,
+            '<tr><th scope="row">Transceiver SKU</th>'
+            f'<td>{transceiver.manufacturer} {transceiver.model}</td></tr>',
+            html=True,
+        )
 
     def test_connection_nic_from_wrong_server_class_rejected(self):
         other_sc = PlanServerClass.objects.create(
