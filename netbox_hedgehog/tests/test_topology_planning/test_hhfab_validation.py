@@ -237,7 +237,9 @@ spec:
         This confirms the surrogate Server CRD schema (spec: {}) is hhfab-compatible,
         so GREEN implementation can use the same minimal spec as regular Server CRDs.
         """
-        success, stdout, stderr = hhfab.validate_yaml(self.MINIMAL_SURROGATE_YAML)
+        success, stdout, stderr = hhfab.validate_yaml(
+            self.MINIMAL_SURROGATE_YAML, fabric_yaml=FABRIC_YAML,
+        )
         self.assertTrue(
             success,
             f"hhfab must accept YAML with surrogate Server CRD. "
@@ -451,7 +453,9 @@ spec:
         The MINIMAL_MESH_WIRING_YAML has no Switch or Connection IPs, so hhfab
         sees HydrationStatusNone and auto-assigns all IPs before validating.
         """
-        success, stdout, stderr = hhfab.validate_yaml(self.MINIMAL_MESH_WIRING_YAML)
+        success, stdout, stderr = hhfab.validate_yaml(
+            self.MINIMAL_MESH_WIRING_YAML, fabric_yaml=FABRIC_YAML,
+        )
         self.assertTrue(
             success,
             f"hhfab must accept mesh wiring with no IP fields (HydrationStatusNone). "
@@ -467,13 +471,17 @@ spec:
         a sentinel — if this starts passing, something changed in hhfab's
         hydration model and we need to re-evaluate.
         """
-        success, stdout, stderr = hhfab.validate_yaml(self.BROKEN_MESH_WIRING_YAML)
+        success, stdout, stderr = hhfab.validate_yaml(
+            self.BROKEN_MESH_WIRING_YAML, fabric_yaml=FABRIC_YAML,
+        )
         self.assertFalse(
             success,
             f"hhfab must reject mesh wiring with IPs present but switch IPs absent "
             f"(HydrationStatusPartial). If this passes, hhfab's hydration behavior changed. "
             f"stdout: {stdout.strip()}\nstderr: {stderr.strip()}",
         )
+        self.assertIn('wiring is already partially hydrated', stderr)
+        self.assertNotIn('fabric default not found', stderr)
 
 
 class ExplicitFabricCommandHandoffTestCase(TestCase):
