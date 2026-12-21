@@ -1623,10 +1623,21 @@ class YAMLExportMCLAGTestCase(TestCase):
             model='DGX-H100',
             defaults={'slug': 'dgx-h100'}
         )
+        # Not 'SN5600': that exact (manufacturer, model) collides with a
+        # real device seeded by migration 0009 (preserved on purpose by
+        # migration 0053 -- "may be added when NVIDIA support lands", see
+        # its own comments) whose DeviceTypeExtension never got
+        # supported_breakouts/native_speed/uplink_ports populated.
+        # get_or_create() silently returns that incomplete row instead of
+        # creating this test's own, which only surfaces on a genuinely
+        # fresh database (a long-reused local test DB already has this
+        # row fixed up from some earlier successful run) -- confirmed
+        # live, this caused test_mclag_connections_generated_correctly to
+        # fail only in CI, never locally, until reproduced here deliberately.
         cls.switch_type, _ = DeviceType.objects.get_or_create(
             manufacturer=cls.manufacturer,
-            model='SN5600',
-            defaults={'slug': 'sn5600'}
+            model='SN5600-Test',
+            defaults={'slug': 'sn5600-test'}
         )
 
         # Create MCLAG-capable device extension
@@ -2331,10 +2342,20 @@ class MCLAGEvenCountEnforcementTestCase(TestCase):
             defaults={'slug': 'dgx-h100', 'u_height': 2}
         )
 
+        # Not 'SN5600': that exact (manufacturer, model) collides with a
+        # real device seeded by migration 0009 (preserved on purpose by
+        # migration 0053 -- "may be added when NVIDIA support lands", see
+        # its own comments) whose DeviceTypeExtension never got
+        # supported_breakouts/native_speed/uplink_ports populated.
+        # get_or_create() silently returns that incomplete row instead of
+        # creating this test's own, which only surfaces on a genuinely
+        # fresh database (a long-reused local test DB already has this
+        # row fixed up from some earlier successful run) -- confirmed
+        # live by deliberately reproducing this against a fresh database.
         cls.switch_type, _ = DeviceType.objects.get_or_create(
             manufacturer=cls.manufacturer,
-            model='SN5600',
-            defaults={'slug': 'sn5600', 'u_height': 1}
+            model='SN5600-Test',
+            defaults={'slug': 'sn5600-test', 'u_height': 1}
         )
 
         # Create MCLAG-capable device extension

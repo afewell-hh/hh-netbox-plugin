@@ -64,7 +64,12 @@ jobs:
         run: |
           # Reuse the full DIET workflow's native validation toolchain.
           curl -fsSL https://i.hhdev.io/oras | bash
-          curl -fsSL https://i.hhdev.io/hhfab | bash
+          # Pinned, not "latest" (issue #781 Finding E): the installer
+          # otherwise silently resolves whatever upstream currently
+          # publishes, so a passing CI run from last week proves nothing
+          # about this week's unpinned install. v0.52.3 is the version this
+          # workflow is actually exercised and passing against.
+          curl -fsSL https://i.hhdev.io/hhfab | TAG=v0.52.3 bash
           echo "$HOME/.hedgehog/bin" >> "$GITHUB_PATH"
 
       - name: Start NetBox and prove entrypoint migration completion
@@ -116,6 +121,9 @@ jobs:
             netbox_hedgehog.tests.test_topology_planning.test_server_driven_wiring_integration \
             netbox_hedgehog.tests.test_topology_planning.test_fabric_connections \
             netbox_hedgehog.tests.test_topology_planning.test_hhfab_context_unit \
+            netbox_hedgehog.tests.test_topology_planning.test_integration \
+            netbox_hedgehog.tests.test_topology_planning.test_managed_fabric_export \
+            netbox_hedgehog.tests.test_topology_planning.test_physical_link_bom \
             netbox_hedgehog.tests.test_topology_planning.test_hhfab_validation.ExplicitFabricCommandHandoffTestCase \
             netbox_hedgehog.tests.test_topology_planning.test_hhfab_validation.ExplicitFabricNativePlanTestCase \
             netbox_hedgehog.tests.test_topology_planning.test_128gpu_pipeline_command \
@@ -240,7 +248,12 @@ jobs:
           # stopped here before NetBox or any DIET test could run.
           curl -fsSL https://i.hhdev.io/oras | bash
           # hhfab is required for ExportHHFabValidationGateTestCase (DIET-228).
-          curl -fsSL https://i.hhdev.io/hhfab | bash
+          # Pinned, not "latest" (issue #781 Finding E): the installer
+          # otherwise silently resolves whatever upstream currently
+          # publishes, so a passing CI run from last week proves nothing
+          # about this week's unpinned install. v0.52.3 is the version this
+          # workflow is actually exercised and passing against.
+          curl -fsSL https://i.hhdev.io/hhfab | TAG=v0.52.3 bash
           echo "$HOME/.hedgehog/bin" >> "$GITHUB_PATH"
 
       - name: Start NetBox and prove entrypoint migration completion
@@ -402,7 +415,12 @@ jobs:
         run: |
           # hhfab's installer requires oras.
           curl -fsSL https://i.hhdev.io/oras | bash
-          curl -fsSL https://i.hhdev.io/hhfab | bash
+          # Pinned, not "latest" (issue #781 Finding E): the installer
+          # otherwise silently resolves whatever upstream currently
+          # publishes, so a passing CI run from last week proves nothing
+          # about this week's unpinned install. v0.52.3 is the version this
+          # workflow is actually exercised and passing against.
+          curl -fsSL https://i.hhdev.io/hhfab | TAG=v0.52.3 bash
           echo "$HOME/.hedgehog/bin" >> "$GITHUB_PATH"
 
       - name: Start NetBox and prove entrypoint migration completion
