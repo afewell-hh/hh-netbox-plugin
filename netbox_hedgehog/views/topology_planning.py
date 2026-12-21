@@ -741,6 +741,7 @@ class TopologyPlanExportView(PermissionRequiredMixin, View):
         """Handle export GET request with precondition validation (DIET-139)"""
         _require_topologyplan_change_permission(request)
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
+        _require_topologyplan_change_permission(request, plan)
 
         # ===== PRECONDITION VALIDATION (DIET-139) =====
         # Export requires device generation to be completed
