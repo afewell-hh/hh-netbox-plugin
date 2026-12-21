@@ -705,6 +705,14 @@ class NullTransceiverEditZonePermissionTestCase(TestCase):
 
     def test_zone_add_perm_user_can_add_without_transceiver(self):
         """Zone add: permissioned user with null transceiver → 302."""
+        # #729 requires visibility of the parent plan as well as its switch class.
+        plan_view = ObjectPermission.objects.create(
+            name='mxtfm-zone-add-view-plan',
+            actions=['view'],
+            constraints={'pk': self.plan.pk},
+        )
+        plan_view.object_types.add(ContentType.objects.get_for_model(TopologyPlan))
+        plan_view.users.add(self.perm_user)
         self.client.force_login(self.perm_user)
         url = reverse('plugins:netbox_hedgehog:switchportzone_add')
         response = self.client.post(url, self._zone_post_data('zone-gap1-add'))
@@ -712,6 +720,11 @@ class NullTransceiverEditZonePermissionTestCase(TestCase):
             response.status_code, 302,
             'Permissioned user must be able to add zone with null transceiver (Gap 1)',
         )
+        created_zone = SwitchPortZone.objects.get(
+            switch_class=self.sw, zone_name='zone-gap1-add',
+        )
+        self.assertEqual(created_zone.switch_class_id, self.sw.pk)
+        self.assertIsNone(created_zone.transceiver_module_type_id)
 
     def test_zone_add_noperm_user_cannot_add(self):
         """Zone add: unpermissioned user → not 302."""
