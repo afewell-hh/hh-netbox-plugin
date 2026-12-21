@@ -684,24 +684,64 @@ class BOMComparisonPanelTestCase(_BOMComparisonFixtureMixin, TestCase):
                          "Raw attribute name 'needs_regeneration' must not appear in HTML")
 
     def test_stale_warning_shown_when_plan_dirty(self):
-        """
-        When status == GENERATED but plan.needs_regeneration is True
-        (plan has been modified since generation), the stale-state warning
-        banner must appear inside the comparison panel.
+        """A complete saved snapshot plus a real intent change proves staleness."""
+        from copy import deepcopy
+        from netbox_hedgehog.utils.snapshot_builder import build_plan_snapshot
 
-        All fixture plans store snapshot={}, which always makes is_dirty() True
-        because the stored empty dict differs from the actual empty-plan snapshot.
-        This confirms the warning path is wired to plan.needs_regeneration,
-        not to the (non-existent) GenerationState.needs_regeneration attribute.
-        """
         plan = self._make_generated_plan('panel-stale-warn')
+        server = PlanServerClass.objects.create(
+            plan=plan, server_class_id='stale-warning-server',
+            server_device_type=self.server_dt, quantity=1,
+        )
+        state = plan.generation_state
+        saved = deepcopy(build_plan_snapshot(plan))
+        state.snapshot = saved
+        state.save(update_fields=['snapshot'])
+        self.assertFalse(state.is_dirty())
+
         response = self.client.get(_detail_url(plan.pk))
         self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-        self.assertIn(_COMPARISON_PANEL_HEADING, content,
-                      "Panel must be present when GENERATED")
-        self.assertIn('has been modified since the last generation run', content,
-                      "Stale warning must appear when plan.needs_regeneration is True")
+        self.assertEqual(response.context['sync_display_state'], 'in_sync')
+        self.assertContains(response, _COMPARISON_PANEL_HEADING)
+        self.assertNotContains(response, 'has been modified since the last generation run')
+        state.refresh_from_db()
+        self.assertEqual(state.snapshot, saved)
+
+        server.quantity = 2
+        server.save(update_fields=['quantity'])
+        response = self.client.get(_detail_url(plan.pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['sync_display_state'], 'changed')
+        self.assertContains(response, _COMPARISON_PANEL_HEADING)
+        self.assertContains(response, 'Download Comparison CSV')
+        panel = response.content.decode().split(_COMPARISON_PANEL_HEADING, 1)[1]
+        panel = panel.split('Download Comparison CSV', 1)[0]
+        self.assertIn('has been modified since the last generation run', panel)
+        self.assertNotIn('saved generation snapshot is incomplete', panel)
+        state.refresh_from_db()
+        self.assertEqual(state.snapshot, saved)
+        self.assertTrue(state.is_dirty())
+
+    def test_incomplete_snapshot_warns_without_claiming_plan_changed(self):
+        """#739: unknown evidence stays unknown without relaxing dirty safety."""
+        plan = self._make_generated_plan('panel-incomplete-snapshot')
+        state = plan.generation_state
+        self.assertEqual(state.snapshot, {})
+        response = self.client.get(_detail_url(plan.pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['sync_display_state'], 'snapshot_incomplete')
+        self.assertContains(response, 'Sync unknown')
+        self.assertContains(response, _COMPARISON_PANEL_HEADING)
+        self.assertContains(response, 'Download Comparison CSV')
+        panel = response.content.decode().split(_COMPARISON_PANEL_HEADING, 1)[1]
+        panel = panel.split('Download Comparison CSV', 1)[0]
+        self.assertIn('saved generation snapshot is incomplete', panel)
+        self.assertNotContains(response, 'has been modified since the last generation run')
+        self.assertNotContains(response, 'Re-generate to bring the comparison up to date')
+        state.refresh_from_db()
+        self.assertEqual(state.snapshot, {})
+        self.assertTrue(state.is_dirty())
+        self.assertTrue(plan.needs_regeneration)
 
 
 # ---------------------------------------------------------------------------
