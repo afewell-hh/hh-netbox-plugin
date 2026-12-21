@@ -4,14 +4,14 @@ Integration tests for export_wiring_yaml management command (DIET-224).
 These tests validate artifact capture reliability and observability:
 - Complete YAML written to a deterministic path
 - Integrity metadata emitted (sha256, bytes, lines, documents)
-- Atomic write prevents partial-file artifacts
 - Written file re-parses as a complete YAML document stream
 - Invalid path/permission failure surfaces a clear error
 - Rerun on unchanged inventory yields identical sha256
 
 Tests do NOT use mocks for the YAML generator; they rely on the real
-generate_yaml_for_plan() path, which always emits at least 2 CRD documents
-(VLANNamespace + IPv4Namespace) even for plans with no generated devices.
+generate_yaml_for_plan() path with real generated managed inventory. Full export
+of an empty plan must refuse under #290; namespace-only scoped exports are a
+separate contract. These tests do not inject interrupted writes.
 
 ## Invariants
 - Unchanged: generation semantics, yaml_generator output, existing export view
@@ -26,7 +26,9 @@ import yaml
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase
+from dcim.models import Device
+
+from .test_export_hhfab_gate import _HHFabGateBase
 
 from netbox_hedgehog.choices import GenerationStatusChoices
 from netbox_hedgehog.models.topology_planning import (
@@ -35,28 +37,8 @@ from netbox_hedgehog.models.topology_planning import (
 )
 
 
-class ExportArtifactHappyPathTestCase(TestCase):
-    """
-    Integration tests for the export_wiring_yaml happy path.
-
-    Uses a plan with GENERATED status and no device inventory.
-    The real YAML generator always emits VLANNamespace + IPv4Namespace (2 docs minimum).
-    """
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.plan = TopologyPlan.objects.create(
-            name="Test Export Plan",
-            customer_name="Test Customer",
-        )
-        GenerationState.objects.create(
-            plan=cls.plan,
-            device_count=0,
-            interface_count=0,
-            cable_count=0,
-            snapshot={},
-            status=GenerationStatusChoices.GENERATED,
-        )
+class ExportArtifactHappyPathTestCase(_HHFabGateBase):
+    """Export real generated inventory: one managed switch and one server."""
 
     def test_export_writes_complete_yaml_file(self):
         """Export command writes a non-empty file that parses as complete YAML."""
@@ -127,7 +109,7 @@ class ExportArtifactHappyPathTestCase(TestCase):
         self.assertEqual(reported_sha256, actual_sha256, "Reported sha256 must match file content")
 
     def test_export_includes_minimum_crd_kinds(self):
-        """Written file contains VLANNamespace and IPv4Namespace (minimum guaranteed documents)."""
+        """Namespaces and each generated device/connection survive artifact writing."""
         with tempfile.TemporaryDirectory() as tmpdir:
             output_path = os.path.join(tmpdir, "wiring.yaml")
 
@@ -143,6 +125,16 @@ class ExportArtifactHappyPathTestCase(TestCase):
         kinds = {d.get("kind") for d in docs if isinstance(d, dict)}
         self.assertIn("VLANNamespace", kinds, "Export must include VLANNamespace CRD")
         self.assertIn("IPv4Namespace", kinds, "Export must include IPv4Namespace CRD")
+        for kind, count in (("Switch", 1), ("Server", 1), ("Connection", 2)):
+            self.assertEqual(sum(d.get("kind") == kind for d in docs if d), count)
+        inventory_names = set(Device.objects.filter(
+            custom_field_data__hedgehog_plan_id=str(self.plan.pk),
+        ).values_list("name", flat=True))
+        self.assertEqual(len(inventory_names), 2)
+        self.assertEqual(
+            {d["metadata"]["name"] for d in docs if d and d.get("kind") in {"Switch", "Server"}},
+            inventory_names,
+        )
 
     def test_export_reproducible_identical_checksum(self):
         """Rerun on unchanged inventory yields identical sha256."""
@@ -181,11 +173,12 @@ class ExportArtifactHappyPathTestCase(TestCase):
         self.assertEqual(sha1, sha2, "Rerun on unchanged inventory must yield identical sha256")
 
 
-class ExportArtifactPreconditionTestCase(TestCase):
+class ExportArtifactPreconditionTestCase(_HHFabGateBase):
     """Tests for precondition failures that must surface clear errors."""
 
     @classmethod
     def setUpTestData(cls):
+        super().setUpTestData()
         cls.plan_no_state = TopologyPlan.objects.create(
             name="Plan Without Generation State",
         )
@@ -235,21 +228,25 @@ class ExportArtifactPreconditionTestCase(TestCase):
         self.assertIn("status", str(ctx.exception).lower())
 
     def test_nonexistent_output_directory_raises_error(self):
-        """Command raises CommandError when output directory does not exist."""
-        plan = TopologyPlan.objects.create(name="Plan For Bad Path Test")
-        GenerationState.objects.create(
-            plan=plan,
-            device_count=0,
-            interface_count=0,
-            cable_count=0,
-            snapshot={},
-            status=GenerationStatusChoices.GENERATED,
-        )
+        """A valid generated plan reaches the filesystem refusal."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            missing_dir = os.path.join(tmpdir, "absent")
+            output_path = os.path.join(missing_dir, "wiring.yaml")
+            with self.assertRaisesMessage(
+                CommandError, f"Output directory does not exist: {missing_dir}",
+            ):
+                call_command("export_wiring_yaml", str(self.plan.pk), "--output", output_path)
+            self.assertFalse(os.path.exists(output_path))
 
-        with self.assertRaises(CommandError) as ctx:
-            call_command(
-                "export_wiring_yaml",
-                str(plan.pk),
-                "--output", "/nonexistent/directory/wiring.yaml",
-            )
-        self.assertIn("does not exist", str(ctx.exception))
+    def test_empty_generated_plan_refuses_full_export(self):
+        """A GENERATED marker alone does not make an empty full export valid (#290)."""
+        plan = TopologyPlan.objects.create(name="Empty generated plan")
+        GenerationState.objects.create(
+            plan=plan, device_count=0, interface_count=0, cable_count=0,
+            snapshot={}, status=GenerationStatusChoices.GENERATED,
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_path = os.path.join(tmpdir, "wiring.yaml")
+            with self.assertRaisesMessage(CommandError, "No managed fabrics found"):
+                call_command("export_wiring_yaml", str(plan.pk), "--output", output_path)
+            self.assertFalse(os.path.exists(output_path))
