@@ -1,18 +1,18 @@
 """
-RED tests — DIET-427 Phase 3: Transceiver FK intake from topology-map YAML.
+Integration tests for transceiver FK intake under #473/#474.
 
 Covers:
 - T1: SwitchPortZone.transceiver_module_type populated from YAML
 - T2: PlanServerConnection.transceiver_module_type populated from YAML
-- T3: Zone FK absent → stays null (backward compat, pre-green)
-- T4: Connection FK absent → stays null (backward compat, pre-green)
+- T3: Zone FK absent → stays null (optional intent)
+- T4: Connection FK absent → stays null (optional intent)
 - T5: Zone unknown ref → TestCaseValidationError unknown_reference
 - T6: Connection unknown ref → TestCaseValidationError unknown_reference
 - T7: Zone non-transceiver profile → TestCaseValidationError invalid_value
 - T8: Connection non-transceiver profile → TestCaseValidationError validation_error
 - T9: Compatible zone + connection refs import cleanly, both FKs set
 
-Implementation gate: all tests except T3/T4 must fail before ingest.py is changed.
+These tests cover import creation; they do not prove clearing a previously set FK on reimport.
 """
 
 from __future__ import annotations
@@ -202,7 +202,7 @@ class TransceiverYAMLIntakeTestCase(TestCase):
 
         case = self._base_case("t1_zone_fk")
         case["switch_port_zones"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
-        # DIET-466: connection also required so pre-pass doesn't block
+        # Populate the opposite endpoint to isolate this lookup.
         case["server_connections"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
 
         plan = apply_case(case, clean=True, reference_mode="ensure")
@@ -235,7 +235,7 @@ class TransceiverYAMLIntakeTestCase(TestCase):
 
         case = self._base_case("t2_conn_fk")
         case["server_connections"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
-        # DIET-466: zone also required so pre-pass doesn't block
+        # Populate the opposite endpoint to isolate this lookup.
         case["switch_port_zones"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
 
         apply_case(case, clean=True, reference_mode="ensure")
@@ -253,62 +253,56 @@ class TransceiverYAMLIntakeTestCase(TestCase):
         )
 
     # ------------------------------------------------------------------
-    # T3: Zone FK absent → stays null (pre-green, backward compat)
+    # T3: Zone FK absent → stays null (optional intent)
     # ------------------------------------------------------------------
 
-    def test_zone_transceiver_fk_absent_raises_missing_required(self):
-        """
-        T3 (DIET-466 update): When transceiver_module_type key is absent from
-        switch_port_zones, the DIET-466 mandatory pre-pass raises missing_required.
-        The old backward-compat "stays null" behavior is superseded by mandatory enforcement.
-        """
+    def test_zone_transceiver_fk_absent_or_null_stays_null(self):
+        """#474: optional zone intent does not suppress the opposite endpoint."""
         from netbox_hedgehog.test_cases.ingest import apply_case
 
-        case = self._base_case("t3_zone_absent")
-        # No transceiver_module_type on zone — mandatory enforcement must block ingest
-        case["server_connections"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
+        for explicit_null in (False, True):
+            with self.subTest(explicit_null=explicit_null):
+                case = self._base_case(f"t3_zone_optional_{int(explicit_null)}")
+                if explicit_null:
+                    case["switch_port_zones"][0]["transceiver_module_type"] = None
+                else:
+                    self.assertNotIn("transceiver_module_type", case["switch_port_zones"][0])
+                case["server_connections"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
 
-        with self.assertRaises(Exception) as ctx:
-            apply_case(case, clean=True, reference_mode="ensure")
+                plan = apply_case(case, clean=True, reference_mode="ensure")
+                zone = SwitchPortZone.objects.get(
+                    switch_class__plan=plan, zone_name="server-ports",
+                )
+                connection = PlanServerConnection.objects.get(
+                    server_class__plan=plan, connection_id="fe-conn",
+                )
+                self.assertIsNone(zone.transceiver_module_type_id)
+                self.assertEqual(connection.transceiver_module_type_id, self.xcvr_mt.pk)
+                self.assertEqual(connection.target_zone_id, zone.pk)
 
-        errors = ctx.exception.errors
-        self.assertTrue(
-            any(e.get("code") == "missing_required" for e in errors),
-            f"Expected missing_required when zone xcvr absent, got: {errors}",
-        )
-        self.assertTrue(
-            any("switch_port_zones" in e.get("path", "") for e in errors),
-            f"Expected path to reference 'switch_port_zones', got: {errors}",
-        )
-
-    # ------------------------------------------------------------------
-    # T4: Connection FK absent → stays null (pre-green, backward compat)
-    # ------------------------------------------------------------------
-
-    def test_connection_transceiver_fk_absent_raises_missing_required(self):
-        """
-        T4 (DIET-466 update): When transceiver_module_type key is absent from
-        server_connections, the DIET-466 mandatory pre-pass raises missing_required.
-        The old backward-compat "stays null" behavior is superseded by mandatory enforcement.
-        """
+    def test_connection_transceiver_fk_absent_or_null_stays_null(self):
+        """#474: optional connection intent does not suppress the opposite endpoint."""
         from netbox_hedgehog.test_cases.ingest import apply_case
 
-        case = self._base_case("t4_conn_absent")
-        # No transceiver_module_type on connection — mandatory enforcement must block ingest
-        case["switch_port_zones"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
+        for explicit_null in (False, True):
+            with self.subTest(explicit_null=explicit_null):
+                case = self._base_case(f"t4_connection_optional_{int(explicit_null)}")
+                if explicit_null:
+                    case["server_connections"][0]["transceiver_module_type"] = None
+                else:
+                    self.assertNotIn("transceiver_module_type", case["server_connections"][0])
+                case["switch_port_zones"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
 
-        with self.assertRaises(Exception) as ctx:
-            apply_case(case, clean=True, reference_mode="ensure")
-
-        errors = ctx.exception.errors
-        self.assertTrue(
-            any(e.get("code") == "missing_required" for e in errors),
-            f"Expected missing_required when connection xcvr absent, got: {errors}",
-        )
-        self.assertTrue(
-            any("server_connections" in e.get("path", "") for e in errors),
-            f"Expected path to reference 'server_connections', got: {errors}",
-        )
+                plan = apply_case(case, clean=True, reference_mode="ensure")
+                zone = SwitchPortZone.objects.get(
+                    switch_class__plan=plan, zone_name="server-ports",
+                )
+                connection = PlanServerConnection.objects.get(
+                    server_class__plan=plan, connection_id="fe-conn",
+                )
+                self.assertIsNone(connection.transceiver_module_type_id)
+                self.assertEqual(zone.transceiver_module_type_id, self.xcvr_mt.pk)
+                self.assertEqual(connection.target_zone_id, zone.pk)
 
     # ------------------------------------------------------------------
     # T5: Zone unknown ref raises TestCaseValidationError
@@ -327,7 +321,7 @@ class TransceiverYAMLIntakeTestCase(TestCase):
 
         case = self._base_case("t5_zone_unknown")
         case["switch_port_zones"][0]["transceiver_module_type"] = "does_not_exist"
-        # DIET-466: connection needs valid xcvr so pre-pass passes for connections
+        # Keep the opposite endpoint valid to isolate the bad reference.
         case["server_connections"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
 
         with self.assertRaises(TestCaseValidationError) as ctx:
@@ -359,7 +353,7 @@ class TransceiverYAMLIntakeTestCase(TestCase):
 
         case = self._base_case("t6_conn_unknown")
         case["server_connections"][0]["transceiver_module_type"] = "does_not_exist"
-        # DIET-466: zone needs valid xcvr so pre-pass passes for zones
+        # Keep the opposite endpoint valid to isolate the bad reference.
         case["switch_port_zones"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
 
         with self.assertRaises(TestCaseValidationError) as ctx:
@@ -393,7 +387,7 @@ class TransceiverYAMLIntakeTestCase(TestCase):
         case = self._base_case("t7_zone_bad_profile")
         # nic_non_xcvr resolves to NON-XCVR-NIC-TEST — no Network Transceiver profile
         case["switch_port_zones"][0]["transceiver_module_type"] = "nic_non_xcvr"
-        # DIET-466: connection needs valid xcvr so pre-pass passes for connections
+        # Keep the opposite endpoint valid to isolate the bad reference.
         case["server_connections"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
 
         with self.assertRaises(TestCaseValidationError) as ctx:
@@ -430,7 +424,7 @@ class TransceiverYAMLIntakeTestCase(TestCase):
 
         case = self._base_case("t8_conn_bad_profile")
         case["server_connections"][0]["transceiver_module_type"] = "nic_non_xcvr"
-        # DIET-466: zone needs valid xcvr so pre-pass passes for zones
+        # Keep the opposite endpoint valid to isolate the bad reference.
         case["switch_port_zones"][0]["transceiver_module_type"] = "xcvr_qsfp_mmf"
 
         with self.assertRaises(TestCaseValidationError) as ctx:
