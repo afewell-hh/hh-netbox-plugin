@@ -499,7 +499,7 @@ class BootstrapInventoryContractTestCase(TestCase):
       required slugs = 5
       forbidden slugs = 5 (must be absent)
       BreakoutOption count = 16 (14 canonical + 2 from DS5000 profile)
-      ModuleType count = 34 (24 transceivers + 10 NICs)
+      ModuleType count = 36 (26 transceivers + 10 NICs)
       celestica-ds5000 OSFP interface templates = 64
 
     Most assertions are green regression guards in RED state.
@@ -563,13 +563,66 @@ class BootstrapInventoryContractTestCase(TestCase):
         self.assertEqual(count, 23, f"Expected 23 BreakoutOptions (14 canonical + 9 from full profile import); got {count}")
 
     def test_module_type_count_is_exact(self):
-        """load_diet_reference_data must produce exactly 34 ModuleTypes."""
+        """Bootstrap restores exactly the approved 26 optics and 10 NICs."""
+        # Pin identities independently of the producer's STATIC_* lists. #784
+        # restores the two migration-0048 OSFP optics to repeatable bootstrap;
+        # equal totals alone would miss a substituted or misprofiled record.
+        expected_transceivers = {
+            ("Generic", "OSFP-400G-DR4"),
+            ("Generic", "OSFP-200G-DR4"),
+            ("Celestica", "R4113-A9220-VR"),
+            ("Celestica", "R4113-A9310-SR"),
+            ("Celestica", "R4113-A9221-DR"),
+            ("Celestica", "R4113-75111-DR"),
+            ("Celestica", "R4113-75210-SR"),
+            ("Celestica", "R4113-75C41-03"),
+            ("Celestica", "R4113-A9311-DR"),
+            ("Celestica", "R4113-A9121-FR"),
+            ("Celestica", "R4113-98210-BI"),
+            ("Celestica", "R4113-98210-SR"),
+            ("Celestica", "R4113-98211-DR"),
+            ("Celestica", "R4113-98111-ZB"),
+            ("Celestica", "R4113-98111-ZR"),
+            ("Generic", "QSFP112-200GBASE-SR2"),
+            ("EPS Global", "T1-QSFP112-200G-SR2"),
+            ("EPS Global", "T1-OSFP112-400G-SR4"),
+            ("EPS Global", "T1-QSFP28-100G-SR4"),
+            ("Generic", "SFP28-25GBASE-SR"),
+            ("Celestica", "Celestica-SFP28-25GBASE-SR-PLACEHOLDER"),
+            ("Generic", "SFP+-10GBASE-SR"),
+            ("Celestica", "Celestica-SFP+-10GBASE-SR-PLACEHOLDER"),
+            ("Generic", "SFP+-10GBASE-T"),
+            ("Generic", "RJ45-1000BASE-T"),
+            ("Celestica", "Built-in-RJ45"),
+        }
+        expected_nics = {
+            ("Broadcom", "BCM957508-P2100G"),
+            ("Supermicro", "AOC-CX766003N-SQ0"),
+            ("Supermicro", "GPU-NVDPU-BA3220-C"),
+            ("Supermicro", "AOC-CX7AH0078-DTZ"),
+            ("Supermicro", "AOC-AG-I4M-O"),
+            ("Supermicro", "AOC-AG-I2M-O"),
+            ("Supermicro", "AOC-CX7AH0079-DTZ"),
+            ("Supermicro", "AOC-ATG-i2TM-O"),
+            ("Supermicro", "AOC-S25G6-M2S-O"),
+            ("Supermicro", "AOC-A100G-B2CM-O"),
+        }
         self._seed()
         count = ModuleType.objects.count()
         self.assertEqual(
             count,
-            34,
-            f"Expected exactly 34 ModuleTypes (24 transceivers + 10 NICs); got {count}",
+            36,
+            f"Expected exactly 36 ModuleTypes (26 transceivers + 10 NICs); got {count}",
+        )
+        self.assertSetEqual(
+            set(ModuleType.objects.filter(profile__name="Network Transceiver")
+                .values_list("manufacturer__name", "model")),
+            expected_transceivers,
+        )
+        self.assertSetEqual(
+            set(ModuleType.objects.filter(profile__isnull=True)
+                .values_list("manufacturer__name", "model")),
+            expected_nics,
         )
 
     def test_ds5000_osfp_interface_template_count(self):
