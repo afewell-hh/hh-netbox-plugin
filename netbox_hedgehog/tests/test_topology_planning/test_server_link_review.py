@@ -610,9 +610,16 @@ class TestServerLinkReviewIntegration(TestCase):
         """Matching rows use a success badge."""
         xcvr = get_test_transceiver_module_type()
         zone = _make_zone(self.sw, self.bo_1x, name='slr-match-row', xcvr=xcvr)
-        _make_connection(self.sc, zone, speed=800, xcvr=xcvr)
+        conn = _make_connection(self.sc, zone, speed=800, xcvr=xcvr)
         resp = self.client.get(self._url())
-        self.assertContains(resp, '<span class="badge bg-success">match</span>', html=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(
+            [(row.connection_pk, row.outcome) for row in resp.context['server_link_review'].rows],
+            [(conn.pk, 'match')],
+        )
+        self.assertContains(
+            resp, '<span class="badge bg-success text-white">match</span>', html=True,
+        )
 
     def test_blocked_row_has_danger_class(self):
         """Blocked rows use a danger badge."""
