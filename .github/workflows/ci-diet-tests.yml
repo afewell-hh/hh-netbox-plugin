@@ -69,7 +69,7 @@ jobs:
           # publishes, so a passing CI run from last week proves nothing
           # about this week's unpinned install. v0.52.3 is the version this
           # workflow is actually exercised and passing against.
-          TAG=v0.52.3 curl -fsSL https://i.hhdev.io/hhfab | bash
+          curl -fsSL https://i.hhdev.io/hhfab | TAG=v0.52.3 bash
           echo "$HOME/.hedgehog/bin" >> "$GITHUB_PATH"
 
       - name: Start NetBox and prove entrypoint migration completion
@@ -253,7 +253,7 @@ jobs:
           # publishes, so a passing CI run from last week proves nothing
           # about this week's unpinned install. v0.52.3 is the version this
           # workflow is actually exercised and passing against.
-          TAG=v0.52.3 curl -fsSL https://i.hhdev.io/hhfab | bash
+          curl -fsSL https://i.hhdev.io/hhfab | TAG=v0.52.3 bash
           echo "$HOME/.hedgehog/bin" >> "$GITHUB_PATH"
 
       - name: Start NetBox and prove entrypoint migration completion
@@ -420,7 +420,7 @@ jobs:
           # publishes, so a passing CI run from last week proves nothing
           # about this week's unpinned install. v0.52.3 is the version this
           # workflow is actually exercised and passing against.
-          TAG=v0.52.3 curl -fsSL https://i.hhdev.io/hhfab | bash
+          curl -fsSL https://i.hhdev.io/hhfab | TAG=v0.52.3 bash
           echo "$HOME/.hedgehog/bin" >> "$GITHUB_PATH"
 
       - name: Start NetBox and prove entrypoint migration completion

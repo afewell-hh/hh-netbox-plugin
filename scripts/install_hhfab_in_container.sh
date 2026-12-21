@@ -18,7 +18,7 @@ HHFAB_VERSION="${HHFAB_VERSION:-v0.52.3}"
 # The container's default exec user (non-root, no sudo) can't write
 # /usr/local/bin -- confirmed live. Install as root explicitly rather than
 # let the installer's internal sudo fallback fail silently past set -e.
-docker compose exec -u root netbox bash -c "TAG=${HHFAB_VERSION} curl -fsSL https://i.hhdev.io/hhfab | bash"
+docker compose exec -u root netbox bash -c "curl -fsSL https://i.hhdev.io/hhfab | TAG=${HHFAB_VERSION} bash"
 installed="$(docker compose exec -T netbox hhfab --version 2>/dev/null | awk '{print $3}')"
 if [ "$installed" != "$HHFAB_VERSION" ]; then
   echo "hhfab install did not land ${HHFAB_VERSION} (found: ${installed:-none})." >&2
