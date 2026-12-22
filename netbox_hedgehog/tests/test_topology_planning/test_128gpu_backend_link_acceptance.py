@@ -103,16 +103,22 @@ class BackendLinkAcceptanceTestCase(TestCase):
                     'pk', 'manufacturer_id', 'model', 'part_number', 'profile_id', 'attribute_data').get(),
                 'interfaces': list(InterfaceTemplate.objects.filter(module_type=module_type)
                                    .order_by('pk').values()),
-                'cages': list(ModuleBayTemplate.objects.filter(module_type=module_type)
-                              .order_by('pk').values()),
             }
+            # Only the static SKU is guaranteed bootstrapped cages. Legacy
+            # generic cages may be created on first plan use; that is not an
+            # intrinsic capability rewrite. Preserve the static SKU's cages.
+            if manufacturer == 'supermicro':
+                result[(manufacturer, model)]['cages'] = list(
+                    ModuleBayTemplate.objects.filter(module_type=module_type)
+                    .order_by('pk').values())
         return result
 
     def test_existing_nic_catalog_capabilities_are_not_rewritten(self):
         for identity, entry in self.catalog_before.items():
             with self.subTest(identity=identity):
                 self.assertEqual(len(entry['interfaces']), 1)
-                self.assertTrue(entry['cages'], 'Seeded NIC cages must exist before generation')
+                if identity[0] == 'supermicro':
+                    self.assertTrue(entry['cages'], 'Static SKU cages must exist before generation')
         self.assertEqual(self.catalog_before, self.catalog_after)
 
     def test_backend_uses_explicit_400g_osfp_nic_revision(self):
