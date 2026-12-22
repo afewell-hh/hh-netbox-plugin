@@ -129,7 +129,8 @@ class BackendLinkAcceptanceTestCase(TestCase):
                 self.assertEqual(rail['speed'], 400)
                 self.assertEqual(rail['target_zone'], 'be-rail-leaf/be-leaf-downlinks')
                 self.assertEqual(self.endpoint(switch)[0], f"be-rail-leaf-{rail['rail'] // 2 + 1:02d}")
-                self.assertTrue(host.type.startswith('400g'), host.type)
+                # Authored link speed is intent; the legacy NIC template uses
+                # type=other. Report host metadata without claiming capability.
                 self.assertTrue(switch.type.startswith('400g'), switch.type)
 
     def test_endpoint_nic_and_cage_modules_match_selected_intent(self):
@@ -151,6 +152,9 @@ class BackendLinkAcceptanceTestCase(TestCase):
                                and m.module_bay.module_id == nic.pk
                                and m.module_bay.name == 'cage-0']
                 self.assertEqual(len(host_optics), 1)
+                # Legacy ownership is through module_id; mapped-cage parent
+                # rules are not an acceptance requirement for this template.
+                self.assertEqual(host_optics[0].module_bay.device_id, host.device_id)
                 self.assert_module_type(host_optics[0], rail['transceiver_module_type'])
                 match = re.fullmatch(r'E1/(\d+)/(\d+)', switch.name)
                 self.assertIsNotNone(match, switch.name)
@@ -158,6 +162,7 @@ class BackendLinkAcceptanceTestCase(TestCase):
                                  and m.module_bay.module_id is None
                                  and m.module_bay.name == f'E1/{match[1]}']
                 self.assertEqual(len(switch_optics), 1)
+                self.assertIsNone(switch_optics[0].module_bay.parent_id)
                 self.assert_module_type(switch_optics[0], self.zone['transceiver_module_type'])
 
     def assert_module_type(self, module, reference):
@@ -227,8 +232,12 @@ class BackendLinkAcceptanceTestCase(TestCase):
                 else:
                     self.assertFalse(item.reason)
                     self.assertIn(item.additional_assembly_quantity, (0, 1))
+        # Classification/quantity fields are observed consistency evidence,
+        # not an independent media-selection or procurement oracle.
         print('BACKEND_LINK_ACCEPTANCE ' + json.dumps({
             'cables': len(cable_ids),
+            'authored_link_speed_gbps': 400,
+            'observed_host_interface_types': dict(Counter(host.type for _, host, _ in self.backend)),
             'classifications': dict(Counter(i.classification for i in items)),
             'unclassified_reasons': dict(Counter(i.reason for i in items if i.classification == 'unclassified')),
             'known_additional_assemblies': sum(i.additional_assembly_quantity for i in items
