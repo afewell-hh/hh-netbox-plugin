@@ -43,6 +43,8 @@ Two test classes:
 """
 
 import os
+from pathlib import Path
+from .test_hhfab_context_unit import FABRIC_YAML
 import tempfile
 import unittest
 from io import StringIO
@@ -438,14 +440,14 @@ class ExportHHFabValidationGateTestCase(_HHFabGateBase):
     def test_generated_yaml_passes_hhfab_validate(self):
         """generate_yaml_for_plan() output passes hhfab validate."""
         yaml_content = generate_yaml_for_plan(self.plan)
-        success, stdout, stderr = hhfab.validate_yaml(yaml_content)
+        success, stdout, stderr = hhfab.validate_yaml(yaml_content, fabric_yaml=FABRIC_YAML)
         self._assert_hhfab_success(success, stdout, stderr, 'full plan export')
 
     def test_validate_plan_yaml_helper_returns_success(self):
         """hhfab.validate_plan_yaml() convenience wrapper returns success=True."""
         # validate_plan_yaml only exists if GenerationState is GENERATED; it relies
         # on generate_yaml_for_plan internally so setUpTestData already ensures that.
-        success, yaml_content, stdout, stderr = hhfab.validate_plan_yaml(self.plan)
+        success, yaml_content, stdout, stderr = hhfab.validate_plan_yaml(self.plan, fabric_yaml=FABRIC_YAML)
         self._assert_hhfab_success(success, stdout, stderr, 'validate_plan_yaml helper')
         self.assertGreater(len(yaml_content), 0, "validate_plan_yaml must return non-empty YAML")
 
@@ -468,7 +470,7 @@ class ExportHHFabValidationGateTestCase(_HHFabGateBase):
             with open(output_path, 'r', encoding='utf-8') as f:
                 yaml_content = f.read()
 
-        success, stdout, stderr = hhfab.validate_yaml(yaml_content)
+        success, stdout, stderr = hhfab.validate_yaml(yaml_content, fabric_yaml=FABRIC_YAML)
         self._assert_hhfab_success(
             success, stdout, stderr,
             'export_wiring_yaml artifact'
@@ -479,18 +481,25 @@ class ExportHHFabValidationGateTestCase(_HHFabGateBase):
         out = StringIO()
         # This command generates YAML from the plan and runs hhfab validate.
         # It must not raise CommandError for a valid generated plan.
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fabric.yaml'
+            path.write_text(FABRIC_YAML)
+            self._validate_command_with_context(path, out)
+
+        output = out.getvalue()
+        self.assertGreater(len(output), 0, 'validate_wiring_yaml must produce output')
+
+    def _validate_command_with_context(self, path, out):
         try:
             call_command(
                 'validate_wiring_yaml',
                 str(self.plan.pk),
+                fabric_config=str(path),
                 stdout=out,
             )
         except CommandError as e:
             self.fail(f"validate_wiring_yaml raised CommandError: {e}\nOutput:\n{out.getvalue()}")
 
-        output = out.getvalue()
-        # The command should emit some validation-related output
-        self.assertGreater(len(output), 0, "validate_wiring_yaml must produce output")
 
     def test_invalid_yaml_fails_hhfab_validate(self):
         """hhfab validate correctly rejects structurally invalid YAML content."""

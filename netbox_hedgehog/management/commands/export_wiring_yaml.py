@@ -69,8 +69,8 @@ class Command(BaseCommand):
             type=Path,
             default=None,
             metavar='PATH',
-            help='Explicit UTF-8 Fabric CRD YAML to embed in place of the '
-                 'generator\'s default ASN range. Must contain only '
+            help='Explicit UTF-8 target Fabric CRD YAML to embed. Without it, '
+                 'exports contain wiring only. Must contain only '
                  'wiring.githedgehog.com/v1beta1 Fabric documents.',
         )
 

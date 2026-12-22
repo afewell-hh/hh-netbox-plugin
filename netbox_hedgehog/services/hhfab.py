@@ -216,12 +216,9 @@ def validate_plan_yaml(plan, *, fabric_yaml=None) -> Tuple[bool, str, str, str]:
         plan: TopologyPlan instance
         fabric_yaml: Optional explicit Fabric CRD YAML. When given, its
             documents are embedded as the plan's Fabric CRD(s) in the
-            generated wiring itself (replacing the generator's built-in
-            default), rather than supplied to hhfab as a second, separate
-            file -- the generated wiring always carries exactly one set of
-            Fabric CRDs, so there is nothing for hhfab to see as a
-            duplicate "fabrics.wiring.githedgehog.com default already
-            exists" resource.
+            generated wiring itself, rather than supplied a second time
+            alongside it. When omitted, no target settings are invented;
+            native validation reports missing Fabric references.
 
     Returns:
         Tuple of (success, yaml_content, stdout, stderr):
@@ -239,11 +236,10 @@ def validate_plan_yaml(plan, *, fabric_yaml=None) -> Tuple[bool, str, str, str]:
 
     fabric_config = validate_fabric_config(fabric_yaml) if fabric_yaml is not None else None
 
-    # Generate YAML, embedding the caller's Fabric CRD(s) in place of the
-    # built-in default when supplied.
+    # Embed supplied context once; omitted context stays omitted.
     yaml_content = generate_yaml_for_plan(plan, fabric_config=fabric_config)
 
-    # Validate the single, self-contained artifact.
+    # Validate the artifact, including only explicitly supplied context.
     success, stdout, stderr = validate_yaml(yaml_content)
 
     return success, yaml_content, stdout, stderr

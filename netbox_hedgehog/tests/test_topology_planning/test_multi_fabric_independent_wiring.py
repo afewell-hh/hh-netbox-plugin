@@ -7,6 +7,7 @@ import yaml
 from django.core.management import call_command
 from django.test import TestCase
 from dcim.models import Cable, Device, DeviceRole, DeviceType, Interface, InterfaceTemplate, Manufacturer, Site
+from .test_hhfab_context_unit import FABRIC_YAML
 from netbox_hedgehog.choices import (
     AllocationStrategyChoices,
     ConnectionDistributionChoices,
@@ -596,7 +597,7 @@ class SplitArtifactHHFabValidationTestCase(TestCase):
         generator.generate_all()
 
     def _assert_hhfab_valid(self, content, label):
-        success, stdout, stderr = hhfab.validate_yaml(content)
+        success, stdout, stderr = hhfab.validate_yaml(content, fabric_yaml=FABRIC_YAML)
         if not success:
             self.fail(
                 f"hhfab validate failed for {label}:\n"

@@ -65,14 +65,10 @@ class YAMLGenerator:
                 fabric are emitted. When None, all discovered managed fabrics
                 are included.
             plan_id: Optional plan PK (alternative to passing plan instance)
-            fabric_config: Optional list of parsed wiring.githedgehog.com/v1beta1
-                Fabric CRD dicts (ASN ranges etc.) to embed in place of the
-                built-in default. This is the single place Fabric CRD content
-                is decided -- callers that need non-default ASN ranges (e.g.
-                native-validation pipelines) pass their own here instead of
-                supplying a second, separate Fabric document alongside the
-                generated wiring, which hhfab rejects as a duplicate resource.
-                When None, the built-in default (see _generate_fabrics) is used.
+            fabric_config: Optional parsed Fabric CRD dictionaries to embed
+                unchanged. With None, no target Fabric configuration is emitted.
+                Supply context once: embedded here, or alongside context-free
+                wiring during validation, never both.
         """
         if plan is None and plan_id is not None:
             plan = TopologyPlan.objects.get(pk=plan_id)
@@ -103,7 +99,7 @@ class YAMLGenerator:
         Generate complete Hedgehog wiring YAML with all CRD types.
 
         CRD generation order matches Kubernetes/Hedgehog dependencies:
-        1. Fabrics (referenced implicitly by every Switch)
+        1. Caller-supplied Fabrics, when provided
         2. Namespaces (VLANNamespace, IPv4Namespace)
         3. SwitchGroups (referenced by Switches)
         4. Switches (referenced by Connections)
@@ -1682,62 +1678,13 @@ class YAMLGenerator:
         return mclag_domain_crds + server_conn_crds + unbundled_crds + fabric_crds + mesh_crds
 
     def _generate_fabrics(self) -> List[Dict[str, Any]]:
+        """Emit only caller-owned target configuration, without choosing ASNs.
+
+        A context-free export describes inventory-derived wiring. Native
+        validation of switches requires the caller's matching Fabric context,
+        either embedded here or supplied alongside that wiring artifact.
         """
-        Generate Fabric CRDs (wiring.githedgehog.com/v1beta1).
-
-        hhfab v0.51+ added a Fabric resource that owns a spine-leaf topology's
-        switches, ASN range and namespaces; a Switch with no spec.fabric set
-        (which is every Switch CRD this generator emits -- it never sets that
-        field) implicitly references one named "default". Without a matching
-        Fabric object, `hhfab validate` fails: "switch <name> fabric default
-        not found". Confirmed against the installed hhfab v0.51.4 binary.
-
-        MVP: Returns single "default" Fabric with one domain and a leaf ASN
-        range wide enough for any switch count this generator currently
-        produces. An empty/omitted range defaults to 0-0, which hhfab
-        accepts at the schema level but then rejects every switch's
-        auto-assigned ASN against during hydration: "leaf <name> ASN 1 is
-        not in the fabric default leaf ASN range 0-0" -- confirmed against
-        the installed hhfab v0.51.4 binary and the real 128-GPU case (175
-        devices). 65100-65200 is a private-use (RFC 6996) 16-bit range,
-        comfortably wider than any current generated topology's switch
-        count.
-        Future: Read ASN ranges / per-domain ASNs from TopologyPlan, and emit
-        one Fabric per physical fabric if a design genuinely has more than
-        one (this plugin does not currently model that distinction on Switch
-        CRDs either).
-
-        A caller that needs different ASN ranges (e.g. a wider range for a
-        larger topology, or native-validation pipelines that supply their
-        own Fabric context) passes fabric_config to the constructor instead
-        of a second, separate Fabric document -- this is the one place
-        Fabric CRD content is decided, so there is never more than one
-        Fabric/default in the generated output.
-
-        Returns:
-            List with one Fabric CRD dict, or self.fabric_config verbatim
-            when the caller supplied an override.
-        """
-        if self.fabric_config is not None:
-            return self.fabric_config
-        return [{
-            'apiVersion': 'wiring.githedgehog.com/v1beta1',
-            'kind': 'Fabric',
-            'metadata': {
-                'name': 'default',
-                'namespace': 'default'
-            },
-            'spec': {
-                'leafASNStart': 65100,
-                'leafASNEnd': 65200,
-                'domains': {
-                    'default': {
-                        'spineASN': 65000,
-                        'gatewayASN': 65001,
-                    }
-                }
-            }
-        }]
+        return self.fabric_config if self.fabric_config is not None else []
 
     def _generate_vlannamespaces(self) -> List[Dict[str, Any]]:
         """
@@ -1837,7 +1784,7 @@ def generate_yaml_for_plan(
             that fabric are emitted. When None, all discovered managed fabrics
             are included.
         fabric_config: Optional list of parsed Fabric CRD dicts to embed
-            instead of the built-in default ASN range. See
+            without synthesizing deployment settings. See
             YAMLGenerator.__init__ / _generate_fabrics.
 
     Returns:
