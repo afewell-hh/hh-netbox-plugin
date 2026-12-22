@@ -41,8 +41,7 @@ class UCCase128NICModelingRegressionTestCase(TestCase):
         call_command('setup_case_128gpu_odd_ports', '--clean', '--generate', stdout=out, stderr=err)
 
         # Verify command succeeded by checking plan exists (not output string)
-        plan = TopologyPlan.objects.filter(name__icontains='128GPU').first()
-        self.assertIsNotNone(plan, "UC Case 128 plan should be created by management command")
+        plan = TopologyPlan.objects.get(name='UX Case 128GPU Odd Ports')
 
         # Verify all connections have nic
         connections = PlanServerConnection.objects.filter(
@@ -65,6 +64,9 @@ class UCCase128NICModelingRegressionTestCase(TestCase):
         fe_conns = connections.filter(connection_id='fe')
         be_conns = connections.filter(connection_id__startswith='be-rail-')
 
+        self.assertTrue(fe_conns.exists(), 'No frontend NIC definitions')
+        self.assertTrue(be_conns.exists(), 'No backend rail NIC definitions')
+
         # Frontend should use BlueField-3
         for conn in fe_conns:
             self.assertEqual(conn.nic.module_type.model, 'BlueField-3 BF3220')
@@ -81,24 +83,54 @@ class UCCase128NICModelingRegressionTestCase(TestCase):
 
         self.assertGreater(devices.count(), 0, "No devices generated")
 
-        # Verify Modules created for servers
-        server_devices = devices.filter(role__name='Server')
-        for server in server_devices[:1]:  # Check first server
-            modules = Module.objects.filter(device=server)
-            self.assertGreater(
-                modules.count(),
-                0,
-                f"No modules found for server {server.name}"
-            )
-
-            # Verify interfaces auto-created
-            for module in modules:
-                interfaces = Interface.objects.filter(device=server, module=module)
-                self.assertGreater(
-                    interfaces.count(),
-                    0,
-                    f"No interfaces for module {module.module_type.model}"
-                )
+        # NIC-first contract (#297): root slots come from connected plan NICs.
+        # Nested connection-media modules are inventory too, but do not own
+        # the NIC's interfaces. Check expected NICs positively, not by merely
+        # excluding whichever module type caused the old assertion to fail.
+        server_devices = devices.filter(role__slug='server')
+        self.assertEqual(server_devices.count(), 155)
+        server_classes = list(PlanServerClass.objects.filter(plan=plan))
+        self.assertTrue(server_classes)
+        checked_server_ids = set()
+        observed_media_types = set()
+        for server_class in server_classes:
+            used_nic_ids = set(server_class.connections.values_list('nic_id', flat=True))
+            self.assertTrue(used_nic_ids, server_class.server_class_id)
+            nic_definitions = list(server_class.nics.filter(pk__in=used_nic_ids))
+            self.assertEqual({nic.pk for nic in nic_definitions}, used_nic_ids)
+            expected_slots = [(nic.nic_id, nic.module_type_id) for nic in nic_definitions]
+            class_servers = list(server_devices.filter(
+                custom_field_data__hedgehog_class=server_class.server_class_id,
+            ))
+            self.assertEqual(len(class_servers), server_class.quantity)
+            self.assertTrue(class_servers, server_class.server_class_id)
+            for server in class_servers:
+                with self.subTest(server=server.name):
+                    checked_server_ids.add(server.pk)
+                    modules = list(Module.objects.filter(device=server).select_related(
+                        'module_bay', 'module_type',
+                    ))
+                    nic_modules = [module for module in modules
+                                   if module.module_bay.module_id is None
+                                   and module.module_bay.parent_id is None]
+                    self.assertCountEqual(
+                        [(module.module_bay.name, module.module_type_id)
+                         for module in nic_modules], expected_slots,
+                    )
+                    nic_module_ids = {module.pk for module in nic_modules}
+                    for module in nic_modules:
+                        self.assertEqual(module.module_bay.device_id, server.pk)
+                        self.assertTrue(
+                            Interface.objects.filter(device=server, module=module).exists(),
+                            f'No NIC interfaces for {server.name}/{module.module_bay.name}',
+                        )
+                    for module in modules:
+                        if module.module_bay.module_id is not None:
+                            self.assertIn(module.module_bay.module_id, nic_module_ids)
+                            observed_media_types.add(module.module_type.model)
+        self.assertEqual(checked_server_ids, set(server_devices.values_list('pk', flat=True)))
+        self.assertIn('RJ45-1000BASE-T', observed_media_types,
+                      'The canonical run must still exercise nested connection media')
 
         # Verify YAML export does NOT include module metadata (DIET/Hedgehog API boundary).
         # spec.modules is DIET-internal: NIC metadata lives in NetBox inventory (Device/Module),
