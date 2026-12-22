@@ -8,7 +8,7 @@ Expected behavior:
 - Command runs without errors
 - All PlanServerConnection objects have nic set
 - Frontend connections use BlueField-3 BF3220
-- Backend rail connections use ConnectX-7 (Single-Port)
+- Backend rails use Supermicro AOC-CX766003N-SQ0 (single-port 400G OSFP)
 - Device generation succeeds
 - YAML export does NOT include Module metadata (DIET-internal, not Hedgehog API contract)
 - NetBox inventory (Device/Module) does contain Module metadata
@@ -71,9 +71,13 @@ class UCCase128NICModelingRegressionTestCase(TestCase):
         for conn in fe_conns:
             self.assertEqual(conn.nic.module_type.model, 'BlueField-3 BF3220')
 
-        # Backend should use ConnectX-7
+        # #799: exact existing SKU; a family-name substring is not capability.
+        self.assertEqual(be_conns.count(), 8)
         for conn in be_conns:
-            self.assertIn('ConnectX-7', conn.nic.module_type.model)
+            self.assertEqual(
+                (conn.nic.module_type.manufacturer.slug, conn.nic.module_type.model),
+                ('supermicro', 'AOC-CX766003N-SQ0'),
+            )
 
         # Verify device generation works
         devices = Device.objects.filter(

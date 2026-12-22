@@ -13,7 +13,8 @@ import yaml
 from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 from django.test import TestCase, tag
-from dcim.models import Cable, CableTermination, Device, Interface, Module, ModuleBay
+from dcim.models import (Cable, CableTermination, Device, Interface, InterfaceTemplate,
+                         Module, ModuleBay, ModuleBayTemplate, ModuleType)
 
 from netbox_hedgehog.models.topology_planning import TopologyPlan
 from netbox_hedgehog.services.bom_export import get_plan_bom
@@ -25,8 +26,10 @@ from netbox_hedgehog.test_cases.loader import load_case
 class BackendLinkAcceptanceTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
+        cls.catalog_before = cls.nic_catalog_snapshot()
         cls.case = load_case('ux_case_128gpu_odd_ports')
         call_command('setup_case_128gpu_odd_ports', '--clean', '--generate', stdout=StringIO())
+        cls.catalog_after = cls.nic_catalog_snapshot()
         cls.plan = TopologyPlan.objects.get(name='UX Case 128GPU Odd Ports')
         cls.host_class = next(row for row in cls.case['server_classes']
                               if row['server_class_id'] == 'gpu-with-backend')
@@ -87,6 +90,44 @@ class BackendLinkAcceptanceTestCase(TestCase):
         cls.bom = get_plan_bom(cls.plan, include_links=True)
         cls.after = cls.inventory_snapshot()
 
+    @staticmethod
+    def nic_catalog_snapshot():
+        # Both are existing seeded entries. The case revision selects the exact
+        # SKU; it must not relabel the generic NIC or rewrite either capability.
+        result = {}
+        for manufacturer, model in [('nvidia', 'ConnectX-7 (Single-Port)'),
+                                    ('supermicro', 'AOC-CX766003N-SQ0')]:
+            module_type = ModuleType.objects.get(manufacturer__slug=manufacturer, model=model)
+            result[(manufacturer, model)] = {
+                'module_type': ModuleType.objects.filter(pk=module_type.pk).values(
+                    'pk', 'manufacturer_id', 'model', 'part_number', 'profile_id', 'attribute_data').get(),
+                'interfaces': list(InterfaceTemplate.objects.filter(module_type=module_type)
+                                   .order_by('pk').values()),
+                'cages': list(ModuleBayTemplate.objects.filter(module_type=module_type)
+                              .order_by('pk').values()),
+            }
+        return result
+
+    def test_existing_nic_catalog_capabilities_are_not_rewritten(self):
+        for identity, entry in self.catalog_before.items():
+            with self.subTest(identity=identity):
+                self.assertEqual(len(entry['interfaces']), 1)
+                self.assertTrue(entry['cages'], 'Seeded NIC cages must exist before generation')
+        self.assertEqual(self.catalog_before, self.catalog_after)
+
+    def test_backend_uses_explicit_400g_osfp_nic_revision(self):
+        # Independently specified by #799 and the exact manufacturer's SKU;
+        # neither requested speed nor the case file is the capability oracle.
+        self.assertEqual(len(self.backend), 256)
+        actual = Counter(
+            (self.modules_by_id[host.module_id].module_type.manufacturer.slug,
+             self.modules_by_id[host.module_id].module_type.model, host.type)
+            for _, host, _ in self.backend
+        )
+        self.assertEqual(actual, Counter({
+            ('supermicro', 'AOC-CX766003N-SQ0', '400gbase-x-osfp'): 256,
+        }))
+
     @classmethod
     def endpoint(cls, interface):
         return cls.devices[interface.device_id].name, interface.name
@@ -129,8 +170,8 @@ class BackendLinkAcceptanceTestCase(TestCase):
                 self.assertEqual(rail['speed'], 400)
                 self.assertEqual(rail['target_zone'], 'be-rail-leaf/be-leaf-downlinks')
                 self.assertEqual(self.endpoint(switch)[0], f"be-rail-leaf-{rail['rail'] // 2 + 1:02d}")
-                # Authored link speed is intent; the legacy NIC template uses
-                # type=other. Report host metadata without claiming capability.
+                # Link intent and observed metadata remain separate. The exact
+                # SKU/type contract is asserted in its own revision-specific row.
                 self.assertTrue(switch.type.startswith('400g'), switch.type)
 
     def test_endpoint_nic_and_cage_modules_match_selected_intent(self):
