@@ -474,7 +474,14 @@ class TestTopologyAccuracyJourney:
         assert _plan_inventory(page, other_pk) == other_before
 
         page.goto(plan_url)
-        page.get_by_role('link', name='ux-acceptance-server', exact=True).click()
+        class_links = page.get_by_role('link', name='ux-acceptance-server', exact=True)
+        # The class and connection tables both link to this class. Prove they
+        # identify the same object before choosing a navigation link.
+        class_hrefs = {link.get_attribute('href') for link in class_links.all()}
+        assert len(class_hrefs) == 1, class_hrefs
+        class_href = next(iter(class_hrefs))
+        assert re.fullmatch(r'/plugins/hedgehog/plan-server-classes/\d+/', class_href or '')
+        class_links.first.click()
         page.locator('a[href$="/edit/"]').click()
         page.locator('#id_quantity').fill('4')
         page.get_by_role('button', name='Save', exact=True).click()
