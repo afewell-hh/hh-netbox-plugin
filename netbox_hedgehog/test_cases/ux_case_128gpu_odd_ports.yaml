@@ -22,6 +22,9 @@ reference_data:
     - id: nvidia
       name: NVIDIA
       slug: nvidia
+    - id: supermicro
+      name: Supermicro
+      slug: supermicro
 
   device_types:
     - id: gpu_server_fe
@@ -438,11 +441,11 @@ reference_data:
         - name: p1
           type: other
     - id: nic_cx7_single
-      manufacturer: nvidia
-      model: ConnectX-7 (Single-Port)
+      manufacturer: supermicro
+      model: AOC-CX766003N-SQ0
       interface_templates:
         - name: port0
-          type: other
+          type: 400gbase-x-osfp
     - id: bmc_module
       manufacturer: generic
       model: BMC Management Port
