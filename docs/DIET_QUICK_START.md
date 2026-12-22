@@ -469,8 +469,16 @@ it is **not** the Fabricator `fab.yaml` file. Use the intended fabric/domain nam
 ASN ranges and other settings. HNP does not choose those values or rename references.
 Empty separator documents are allowed; empty, malformed or other-kind input is an error.
 
-Validation writes the generated wiring and supplied Fabric definitions unchanged to
-separate files after initializing hhfab. Neither input is rendered as a template.
+UI downloads and `export_wiring_yaml` without `--fabric-config` contain wiring
+without target Fabric settings. They are not self-contained deployment artifacts.
+To embed your target context, use `export_wiring_yaml <plan_id> --fabric-config
+/path/to/fabric.yaml --output /path/to/wiring.yaml` inside the container.
+
+Plan validation embeds the supplied parsed Fabric documents once in the generated
+artifact. The lower-level `validate_yaml` helper also supports supplying original
+Fabric YAML alongside an unchanged, context-free artifact. Do not combine an
+embedded Fabric with a second copy: duplicate/conflicting identities are errors.
+Neither input is rendered as a template.
 The exporter name formatter uses hhfab's 62-character limit with deterministic
 hash suffixes for overlong identifiers. Original NetBox device names are preserved;
 exported device identifiers and port references use the same mapping.

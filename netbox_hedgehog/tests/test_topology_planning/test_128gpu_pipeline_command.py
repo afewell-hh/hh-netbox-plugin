@@ -399,17 +399,15 @@ class PipelineHappyPathTestCase(_PipelineBase):
 # Test class 2: hhfab unavailable path
 # ---------------------------------------------------------------------------
     @unittest.skipUnless(hhfab.is_hhfab_available(), "hhfab not installed")
-    def test_pipeline_without_fabric_input_passes_on_built_in_default(self):
-        """Since issue #777, every export embeds a built-in default Fabric CRD
-        wide enough for the 128-GPU case (175 devices), so the pipeline no
-        longer needs --fabric-config to pass native validation -- that flag
-        now exists to override the default's ASN range, not to supply a
-        Fabric the exported wiring otherwise lacks."""
+    def test_pipeline_without_fabric_input_reports_missing_context(self):
+        """A wiring-only export cannot silently choose deployment ASNs."""
         with tempfile.TemporaryDirectory() as directory:
             out = StringIO()
-            call_command('validate_case_128gpu_pipeline', '--skip-setup',
-                         '--output-dir', directory, stdout=out)
-        self.assertIn('[PASS] Pipeline complete', out.getvalue())
+            with self.assertRaisesMessage(CommandError, 'Pipeline FAILED'):
+                call_command('validate_case_128gpu_pipeline', '--skip-setup',
+                             '--output-dir', directory, stdout=out)
+        self.assertIn('fabric default not found', out.getvalue())
+        self.assertNotIn('[PASS] Pipeline complete', out.getvalue())
 
 
 class PipelineHHFabUnavailableTestCase(_PipelineBase):

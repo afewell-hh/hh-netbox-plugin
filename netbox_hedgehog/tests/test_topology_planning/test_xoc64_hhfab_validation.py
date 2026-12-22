@@ -29,6 +29,7 @@ import yaml
 from dcim.models import DeviceRole, DeviceType, InterfaceTemplate, Manufacturer, Site
 from django.test import TestCase
 
+from .test_hhfab_context_unit import FABRIC_YAML
 from netbox_hedgehog.choices import (
     AllocationStrategyChoices,
     ConnectionDistributionChoices,
@@ -576,7 +577,7 @@ class XOC64HHFabValidationGateTestCase(_XOC64FixtureBase):
         hhfab accepts the Speed-profile entries and validates successfully.
         """
         yaml_content = generate_yaml_for_plan(self.plan, fabric=self.INB_FABRIC)
-        success, stdout, stderr = hhfab.validate_yaml(yaml_content)
+        success, stdout, stderr = hhfab.validate_yaml(yaml_content, fabric_yaml=FABRIC_YAML)
         self._assert_hhfab_success(success, stdout, stderr, f'{self.INB_FABRIC} per-fabric artifact')
 
     def test_soc_storage_scale_out_artifact_passes_hhfab_validate(self):
@@ -591,5 +592,5 @@ class XOC64HHFabValidationGateTestCase(_XOC64FixtureBase):
         Switch CRD name. hhfab exact-match succeeds.
         """
         yaml_content = generate_yaml_for_plan(self.plan, fabric=self.SOC_FABRIC)
-        success, stdout, stderr = hhfab.validate_yaml(yaml_content)
+        success, stdout, stderr = hhfab.validate_yaml(yaml_content, fabric_yaml=FABRIC_YAML)
         self._assert_hhfab_success(success, stdout, stderr, f'{self.SOC_FABRIC} per-fabric artifact')

@@ -1177,7 +1177,7 @@ class ServerDrivenWiringIntegrationTestCase(TestCase):
         connection_docs = servers + leaves * spines
         self.assertEqual(
             Counter({kind: len(items) for kind, items in by_kind.items()}),
-            Counter({'VLANNamespace': 1, 'IPv4Namespace': 1, 'Fabric': 1, 'Switch': leaves + spines,
+            Counter({'VLANNamespace': 1, 'IPv4Namespace': 1, 'Switch': leaves + spines,
                      'Server': servers, 'Connection': connection_docs}),
             'artifact document kinds/counts (foundational namespaces counted separately)',
         )
@@ -3124,7 +3124,7 @@ class ServerDrivenWiringIntegrationTestCase(TestCase):
         labels = self._a35_assign_profiles('c39x')
         self._c39_generate()
         names, server_edges, fabric_edges = self._c39_mapped_edges()
-        kinds = Counter({'VLANNamespace': 1, 'IPv4Namespace': 1, 'Fabric': 1, 'Switch': 6, 'Server': 4, 'Connection': 16})
+        kinds = Counter({'VLANNamespace': 1, 'IPv4Namespace': 1, 'Switch': 6, 'Server': 4, 'Connection': 16})
         modes = Counter({'unbundled': 8, 'fabric': 8})
         aggregate = {('nic', fixture['nic_type'].pk): 4, ('server_transceiver', fixture['optic'].pk): 4,
                      ('switch_transceiver', fixture['optic'].pk): 4}

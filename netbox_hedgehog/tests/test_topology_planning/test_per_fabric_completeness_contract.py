@@ -50,6 +50,7 @@ import yaml
 from django.core.management import call_command
 from django.test import TestCase, tag
 
+from .test_hhfab_context_unit import FABRIC_YAML
 from netbox_hedgehog.models.topology_planning import TopologyPlan
 from netbox_hedgehog.services import hhfab
 
@@ -452,7 +453,7 @@ class UCCase128PerFabricHHFabValidationTestCase(UCCase128PerFabricContractTestCa
     """T18-T19: Each per-fabric artifact independently passes hhfab validate."""
 
     def _assert_hhfab_valid(self, content, label):
-        success, stdout, stderr = hhfab.validate_yaml(content, timeout=60)
+        success, stdout, stderr = hhfab.validate_yaml(content, timeout=60, fabric_yaml=FABRIC_YAML)
         if not success:
             self.fail(
                 f"hhfab validate FAILED for {label}:\n"

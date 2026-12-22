@@ -71,7 +71,7 @@ class YAMLExportUITestCase(_HHFabGateBase):
         self.assertTrue(docs)
         self.assertTrue(all(isinstance(doc, dict) for doc in docs))
         for kind, expected in (
-            ('VLANNamespace', 1), ('IPv4Namespace', 1),
+            ('Fabric', 0), ('VLANNamespace', 1), ('IPv4Namespace', 1),
             ('Switch', 1), ('Server', 1), ('Connection', 2),
         ):
             with self.subTest(kind=kind):

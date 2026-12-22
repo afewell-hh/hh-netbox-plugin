@@ -98,7 +98,11 @@ class ValidateWiringYAMLCommandTestCase(_HHFabGateBase):
 
     def _validate(self, **options):
         out = StringIO()
-        call_command('validate_wiring_yaml', str(self.plan.pk), stdout=out, **options)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'fabric.yaml'
+            path.write_text(FABRIC_YAML)
+            call_command('validate_wiring_yaml', str(self.plan.pk),
+                         fabric_config=str(path), stdout=out, **options)
         return out.getvalue()
 
     def _assert_native_success(self, output):
@@ -552,7 +556,7 @@ class ExplicitFabricNativePlanTestCase(_HHFabGateBase):
 
     def test_command_validates_generated_wiring_with_explicit_fabric(self):
         """An explicit --fabric-config is embedded as the wiring's own Fabric
-        CRD (replacing the generator's built-in default), not supplied to
+        CRD, not supplied to
         hhfab as a second, separate document -- see validate_plan_yaml and
         issue #781 Finding C. The exported artifact is therefore
         self-contained: whoever reads it back sees exactly the Fabric it was
@@ -569,15 +573,27 @@ class ExplicitFabricNativePlanTestCase(_HHFabGateBase):
         self.assertIn(hashlib.sha256(expected.encode()).hexdigest(), output.getvalue())
         self.assertIn(hashlib.sha256(FABRIC_YAML.encode()).hexdigest(), output.getvalue())
 
-    def test_command_without_explicit_fabric_uses_built_in_default(self):
-        """Since issue #777, every export embeds a built-in default Fabric CRD
-        (wide enough for any topology this generator currently produces), so
-        a bare export with no --fabric-config is self-contained and passes
-        native validation on its own -- --fabric-config exists to override
-        that default, not to supply a Fabric the wiring otherwise lacks."""
+    def test_command_without_explicit_fabric_reports_missing_context(self):
+        """No target configuration is invented to make native admission pass."""
         output = StringIO()
-        call_command('validate_wiring_yaml', str(self.plan.pk), stdout=output)
-        self.assertIn('[PASS]', output.getvalue())
+        with self.assertRaisesMessage(CommandError, 'hhfab validation failed'):
+            call_command('validate_wiring_yaml', str(self.plan.pk), stdout=output)
+        self.assertIn('fabric default not found', output.getvalue())
+        self.assertNotIn('[PASS]', output.getvalue())
+
+    def test_explicit_context_only_changes_fabric_documents(self):
+        import copy
+        import yaml
+        from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
+        supplied = hhfab.validate_fabric_config(FABRIC_YAML)
+        before = copy.deepcopy(supplied)
+        plain = list(yaml.safe_load_all(generate_yaml_for_plan(self.plan)))
+        explicit = list(yaml.safe_load_all(generate_yaml_for_plan(
+            self.plan, fabric_config=supplied)))
+        self.assertFalse([d for d in plain if d and d.get('kind') == 'Fabric'])
+        self.assertEqual([d for d in explicit if d and d.get('kind') == 'Fabric'], before)
+        self.assertEqual([d for d in explicit if d and d.get('kind') != 'Fabric'], plain)
+        self.assertEqual(supplied, before)
 
     def test_nondefault_context_is_not_renamed_to_make_wiring_pass(self):
         """Supplying a Fabric named something other than 'default' is embedded
@@ -596,3 +612,46 @@ class ExplicitFabricNativePlanTestCase(_HHFabGateBase):
         self.assertEqual(len(fabric_docs), 1, 'exactly one Fabric CRD embedded')
         self.assertEqual(fabric_docs[0]['metadata']['name'], 'another-fabric')
         self.assertIn('fabric default not found', stderr)
+
+
+    def test_context_free_artifact_validates_with_separate_explicit_context(self):
+        import yaml
+        from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
+        content = generate_yaml_for_plan(self.plan)
+        self.assertFalse([d for d in yaml.safe_load_all(content)
+                          if d and d.get('kind') == 'Fabric'])
+        success, stdout, stderr = hhfab.validate_yaml(content, fabric_yaml=FABRIC_YAML)
+        self.assertTrue(success, stdout + stderr)
+
+    def test_duplicate_or_conflicting_embedded_context_is_not_silently_merged(self):
+        import yaml
+        from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
+        for second in (FABRIC_YAML, FABRIC_YAML.replace('65199', '65198')):
+            with self.subTest(conflicting=second != FABRIC_YAML):
+                supplied = hhfab.validate_fabric_config(FABRIC_YAML + '\n---\n' + second)
+                content = generate_yaml_for_plan(self.plan, fabric_config=supplied)
+                self.assertEqual([d for d in yaml.safe_load_all(content)
+                                  if d and d.get('kind') == 'Fabric'], supplied)
+                success, stdout, stderr = hhfab.validate_yaml(content)
+                self.assertFalse(success, stdout + stderr)
+                self.assertIn('fabrics.wiring.githedgehog.com "default" already exists', stderr)
+
+    def test_embedded_context_cannot_be_supplied_a_second_time(self):
+        from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
+        content = generate_yaml_for_plan(
+            self.plan, fabric_config=hhfab.validate_fabric_config(FABRIC_YAML))
+        success, stdout, stderr = hhfab.validate_yaml(content, fabric_yaml=FABRIC_YAML)
+        self.assertFalse(success, stdout + stderr)
+        self.assertIn('fabrics.wiring.githedgehog.com "default" already exists', stderr)
+
+    def test_plain_export_command_preserves_context_free_wiring(self):
+        import yaml
+        from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
+        expected = list(yaml.safe_load_all(generate_yaml_for_plan(self.plan)))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'wiring.yaml'
+            call_command('export_wiring_yaml', str(self.plan.pk),
+                         output=str(path), stdout=StringIO())
+            actual = list(yaml.safe_load_all(path.read_text()))
+        self.assertEqual(actual, expected)
+        self.assertFalse([d for d in actual if d and d.get('kind') == 'Fabric'])

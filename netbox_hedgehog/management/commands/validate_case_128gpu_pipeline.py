@@ -173,9 +173,9 @@ class Command(BaseCommand):
                 validation_results[label] = (None, sha256, path)  # None = skipped
                 continue
 
-            # The exported artifact already embeds the Fabric CRD (default,
-            # or --fabric-config's content via export_wiring_yaml above) --
-            # never supply fabric_yaml here too, or hhfab sees two.
+            # Explicit --fabric-config is already embedded by export_wiring_yaml.
+            # Do not supply it twice. Omitted context stays omitted, so native
+            # validation reports missing target references.
             content = Path(path).read_bytes().decode('utf-8')
             success, _, stderr = hhfab.validate_yaml(content)
             if not success:

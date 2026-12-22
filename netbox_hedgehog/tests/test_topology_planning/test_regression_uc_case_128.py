@@ -28,6 +28,7 @@ from django.test import TestCase, tag
 
 from dcim.models import Device, Interface, Cable
 
+from .test_hhfab_context_unit import FABRIC_YAML
 from netbox_hedgehog.models.topology_planning import (
     TopologyPlan,
     PlanServerClass,
@@ -186,7 +187,7 @@ class UCCase128GPURegressionTestCase(TestCase):
             # which may not be supported in all hhfab DS5000 profile versions.
             # A profile-specific port validation failure is a known limitation and
             # does not indicate a regression in DIET generation logic.
-            is_valid, stdout, stderr = validate_yaml(yaml_content)
+            is_valid, stdout, stderr = validate_yaml(yaml_content, fabric_yaml=FABRIC_YAML)
             if not is_valid:
                 print(
                     f"\n[WARN] hhfab validation failed (may be DS5000 profile limitation "

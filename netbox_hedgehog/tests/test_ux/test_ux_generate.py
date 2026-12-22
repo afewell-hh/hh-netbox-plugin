@@ -443,7 +443,7 @@ def _assert_accuracy_inventory_and_export(page, plan_url, quantity):
     assert all(isinstance(doc, dict) for doc in documents), documents
     assert Counter(doc['kind'] for doc in documents) == {
         'Server': quantity, 'Switch': 1, 'Connection': quantity,
-        'Fabric': 1, 'VLANNamespace': 1, 'IPv4Namespace': 1}
+        'VLANNamespace': 1, 'IPv4Namespace': 1}
     assert Counter(doc['metadata']['name'] for doc in documents if doc['kind'] == 'Server') == Counter(servers)
     assert [doc['metadata']['name'] for doc in documents if doc['kind'] == 'Switch'] == [ACCURACY_LEAF]
     exported = []
