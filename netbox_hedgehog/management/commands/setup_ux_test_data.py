@@ -27,6 +27,7 @@ from netbox_hedgehog.models.topology_planning import (
     BreakoutOption,
     SwitchPortZone,
     GenerationState,
+    NamingTemplate,
     PlanLocalityRange,
 )
 from netbox_hedgehog.choices import (
@@ -38,6 +39,7 @@ from netbox_hedgehog.choices import (
     ConnectionTypeChoices,
     PortZoneTypeChoices,
     AllocationStrategyChoices,
+    DeviceCategoryChoices,
 )
 
 
@@ -67,6 +69,7 @@ class Command(BaseCommand):
                 plan1 = self._create_test_plan_1(manufacturer, breakout_option, device_ext, nic_module_type)
                 plan2 = self._create_test_plan_2(manufacturer, breakout_option, device_ext, nic_module_type)
                 empty_plan = self._create_empty_plan()
+                acceptance_plan = self._create_acceptance_plan(manufacturer, breakout_option, device_ext, nic_module_type)
 
                 # Pre-generate plan2 so we can test regeneration warning
                 self.stdout.write('\n  Pre-generating Plan 2 for regeneration tests...')
@@ -81,6 +84,8 @@ class Command(BaseCommand):
                 self.stdout.write(f'  1. {plan1.name} (ID: {plan1.pk}) - Ready for generation')
                 self.stdout.write(f'  2. {plan2.name} (ID: {plan2.pk}) - Pre-generated for regeneration tests')
                 self.stdout.write(f'  3. {empty_plan.name} (ID: {empty_plan.pk}) - Empty plan for warnings')
+
+                self.stdout.write(f'  4. {acceptance_plan.name} (ID: {acceptance_plan.pk}) - Ungenerated accuracy fixture')
 
                 self.stdout.write('\nCreated Users:')
                 self.stdout.write('  - admin / admin (superuser)')
@@ -347,6 +352,41 @@ class Command(BaseCommand):
         )
 
         self.stdout.write('    ✓ Test Plan 2 created')
+        return plan
+
+    def _create_acceptance_plan(self, manufacturer, breakout_option, device_ext, nic_module_type):
+        """Small independent intent for the continuous browser accuracy journey.
+
+        Three (then four) servers, one 200G link each, one leaf with eight
+        sequential logical slots. No inventory is generated for this plan here.
+        """
+        plan = TopologyPlan.objects.create(
+            name='UX Test Plan 4 - Topology Accuracy',
+            status=TopologyPlanStatusChoices.DRAFT)
+        for category, pattern in (
+            (DeviceCategoryChoices.SERVER, '{class}-{index:03d}'),
+            (DeviceCategoryChoices.LEAF, '{class}-{index:02d}'),
+        ):
+            NamingTemplate.objects.create(plan=plan, device_category=category, pattern=pattern)
+        server = PlanServerClass.objects.create(
+            plan=plan, server_class_id='ux-acceptance-server',
+            category=ServerClassCategoryChoices.INFRASTRUCTURE, quantity=3,
+            server_device_type=DeviceType.objects.get(model='UX-Test-Server', manufacturer=manufacturer))
+        nic = PlanServerNIC.objects.create(server_class=server, nic_id='nic-fe', module_type=nic_module_type)
+        leaf = PlanSwitchClass.objects.create(
+            plan=plan, switch_class_id='ux-acceptance-leaf',
+            fabric_name='frontend', fabric_class=FabricClassChoices.MANAGED,
+            hedgehog_role=HedgehogRoleChoices.SERVER_LEAF, device_type_extension=device_ext,
+            uplink_ports_per_switch=0, mclag_pair=False, calculated_quantity=0)
+        zone = SwitchPortZone.objects.create(
+            switch_class=leaf, zone_name='acceptance-downlinks', zone_type=PortZoneTypeChoices.SERVER,
+            port_spec='1-2', breakout_option=breakout_option,
+            allocation_strategy=AllocationStrategyChoices.SEQUENTIAL, priority=100)
+        PlanServerConnection.objects.create(
+            server_class=server, nic=nic, port_index=0,
+            connection_id='acceptance-frontend', connection_name='Acceptance Frontend',
+            ports_per_connection=1, hedgehog_conn_type=ConnectionTypeChoices.UNBUNDLED,
+            distribution=ConnectionDistributionChoices.SAME_SWITCH, target_zone=zone, speed=200)
         return plan
 
     def _create_empty_plan(self):
