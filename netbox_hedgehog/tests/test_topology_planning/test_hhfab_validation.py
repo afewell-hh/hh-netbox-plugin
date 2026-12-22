@@ -634,7 +634,7 @@ class ExplicitFabricNativePlanTestCase(_HHFabGateBase):
                                   if d and d.get('kind') == 'Fabric'], supplied)
                 success, stdout, stderr = hhfab.validate_yaml(content)
                 self.assertFalse(success, stdout + stderr)
-                self.assertIn('default already exists', stderr)
+                self.assertIn('fabrics.wiring.githedgehog.com "default" already exists', stderr)
 
     def test_embedded_context_cannot_be_supplied_a_second_time(self):
         from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
@@ -642,7 +642,7 @@ class ExplicitFabricNativePlanTestCase(_HHFabGateBase):
             self.plan, fabric_config=hhfab.validate_fabric_config(FABRIC_YAML))
         success, stdout, stderr = hhfab.validate_yaml(content, fabric_yaml=FABRIC_YAML)
         self.assertFalse(success, stdout + stderr)
-        self.assertIn('default already exists', stderr)
+        self.assertIn('fabrics.wiring.githedgehog.com "default" already exists', stderr)
 
     def test_plain_export_command_preserves_context_free_wiring(self):
         import yaml
