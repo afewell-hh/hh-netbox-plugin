@@ -579,17 +579,42 @@ class UC128GPUExportCompletenessTestCase(TestCase):
                          f"got {kinds.get('Switch', 0)}")
 
     def test_128gpu_server_crd_count_matches_db(self):
-        """Server CRD count matches server device count for 128GPU plan."""
-        expected = Device.objects.filter(
+        """Export every canonical server and OOB surrogate exactly once (#254)."""
+        devices = Device.objects.filter(
             custom_field_data__hedgehog_plan_id=str(self.plan.pk),
-            role__slug='server',
-        ).count()
-        self.assertGreater(expected, 0)
+        )
+        server_names = list(devices.filter(role__slug='server')
+                            .values_list('name', flat=True))
+        surrogate_names = list(devices.filter(
+            custom_field_data__hedgehog_fabric=FabricTypeChoices.OOB_MGMT,
+        ).values_list('name', flat=True))
+        managed_names = set(devices.filter(
+            custom_field_data__hedgehog_fabric__in=FabricTypeChoices.HEDGEHOG_MANAGED_SET,
+        ).values_list('name', flat=True))
 
-        kinds = self._kinds()
-        self.assertEqual(kinds.get('Server', 0), expected,
-                         f"128GPU Server CRD count mismatch: expected {expected}, "
-                         f"got {kinds.get('Server', 0)}")
+        # The canonical case has 155 servers plus four unmanaged switches.
+        # Those switches are Server CRDs, despite not having the Server role.
+        self.assertEqual(len(server_names), 155)
+        self.assertCountEqual(
+            surrogate_names, [f'oob-mgmt-leaf-{index:02d}' for index in range(1, 5)],
+        )
+        self.assertEqual(len(managed_names), 16)
+        expected_names = server_names + surrogate_names
+        self.assertEqual(len(set(expected_names)), len(expected_names))
+        for name in expected_names:
+            # Canonical names need no exporter normalization; do not use the
+            # exporter itself to calculate its expected identity set.
+            self.assertRegex(name, r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
+            self.assertLessEqual(len(name), 62)
+
+        documents = list(yaml.safe_load_all(self._yaml_content()))
+        exported_names = [doc['metadata']['name'] for doc in documents
+                          if doc and doc.get('kind') == 'Server']
+        self.assertEqual(len(exported_names), len(set(exported_names)),
+                         'Duplicate Server CRD identities')
+        self.assertCountEqual(exported_names, expected_names)
+        self.assertFalse(set(exported_names) & managed_names,
+                         'Managed switches must not appear as Server CRDs')
 
     def test_128gpu_connection_crds_present(self):
         """Connection CRDs are present in 128GPU export (no missing wiring)."""
