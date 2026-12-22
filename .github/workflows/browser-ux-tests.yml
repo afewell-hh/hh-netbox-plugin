@@ -38,7 +38,7 @@ jobs:
 
       - name: Install Playwright
         run: |
-          pip install playwright pytest-playwright
+          pip install playwright pytest-playwright PyYAML
           python -m playwright install chromium
           python -m playwright install-deps chromium
 

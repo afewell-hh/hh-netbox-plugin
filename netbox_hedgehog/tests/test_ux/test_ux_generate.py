@@ -18,6 +18,12 @@ Interaction contract (verified live + confirmed by Dev B):
 """
 
 import re
+import time
+from collections import Counter
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+
+import yaml
 import pytest
 from playwright.sync_api import Page, expect
 from .conftest import NETBOX_URL
@@ -294,3 +300,188 @@ class TestMultiPlanIsolation:
         after = _count_plan_devices(page, plan2_pk)
         assert after == before, \
             f"Plan 2 device count changed after regenerating Plan 1: {before} -> {after}"
+
+
+# DIET-802: a continuous, real-worker accuracy journey. Expected identities are
+# authored from Plan 4 intent, never obtained from generation/allocation code.
+ACCURACY_PLAN = 'UX Test Plan 4 - Topology Accuracy'
+ACCURACY_LEAF = 'ux-acceptance-leaf-01'
+ACCURACY_LINKS = (
+    ('ux-acceptance-server-001/nic-fe-p0', 'ux-acceptance-leaf-01/E1/1/1'),
+    ('ux-acceptance-server-002/nic-fe-p0', 'ux-acceptance-leaf-01/E1/1/2'),
+    ('ux-acceptance-server-003/nic-fe-p0', 'ux-acceptance-leaf-01/E1/1/3'),
+    ('ux-acceptance-server-004/nic-fe-p0', 'ux-acceptance-leaf-01/E1/1/4'),
+)
+
+
+def _required_plan_url(page, name):
+    page.goto(f'{NETBOX_URL}/plugins/hedgehog/topology-plans/')
+    link = page.get_by_role('link', name=name, exact=True)
+    expect(link).to_have_count(1)  # Missing fixtures are failures, never skips.
+    url = urljoin(NETBOX_URL, link.get_attribute('href'))
+    assert PLAN_DETAIL_RE.fullmatch(url), url
+    return url
+
+
+def _api_json(page, url):
+    url = urljoin(NETBOX_URL, url)
+    assert urlsplit(url).netloc == urlsplit(NETBOX_URL).netloc, url
+    response = page.request.get(url)
+    assert response.status == 200, (url, response.status, response.text())
+    return response.json()
+
+
+def _api_rows(page, path):
+    rows, seen, expected_count = [], set(), None
+    while path:
+        assert path not in seen, f'Repeated pagination URL: {path}'
+        seen.add(path)
+        doc = _api_json(page, path)
+        if expected_count is None:
+            expected_count = doc['count']
+        assert doc['count'] == expected_count, 'Inventory changed during pagination'
+        rows.extend(doc['results'])
+        path = doc['next']
+    assert len(rows) == expected_count
+    assert len({row['id'] for row in rows}) == len(rows), 'Duplicate inventory IDs'
+    return rows
+
+
+def _plan_inventory(page, plan_pk):
+    query = f'?cf_hedgehog_plan_id={plan_pk}&limit=2'  # Exercise pagination.
+    devices = _api_rows(page, '/api/dcim/devices/' + query)
+    cables = _api_rows(page, '/api/dcim/cables/' + query)
+    for row in devices + cables:
+        assert str(row['custom_fields']['hedgehog_plan_id']) == plan_pk
+    device_ids = {row['id'] for row in devices}
+    links = []
+    for cable in cables:
+        endpoints = []
+        for side in ('a_terminations', 'b_terminations'):
+            assert len(cable[side]) == 1, cable
+            term = cable[side][0]
+            assert term['object_type'] == 'dcim.interface', term
+            iface = term['object']
+            assert iface['device']['id'] in device_ids, iface
+            endpoints.append((iface['device']['name'], iface['name']))
+        links.append((cable['id'], tuple(sorted(endpoints))))
+    return tuple(sorted((row['id'], row['name']) for row in devices)), tuple(sorted(links))
+
+
+def _ui_device_names(page, plan_pk):
+    url = f'{NETBOX_URL}/dcim/devices/?cf_hedgehog_plan_id={plan_pk}&per_page=2'
+    names, seen = {}, set()
+    while url:
+        assert url not in seen, 'Repeated device-list page'
+        seen.add(url)
+        page.goto(url)
+        # Actual object links exclude empty-state table rows.
+        for link in page.locator('table tbody a[href]').all():
+            href = link.get_attribute('href')
+            if re.fullmatch(r'/dcim/devices/\d+/', href or ''):
+                assert href not in names, f'Duplicate device across pages: {href}'
+                names[href] = link.inner_text().strip()
+        next_link = page.locator('a.page-link').filter(has=page.locator('i.mdi-chevron-right')).first
+        if next_link.count():
+            target = next_link.get_attribute('hx-get') or next_link.get_attribute('href')
+            url = urljoin(page.url, target)
+        else:
+            url = None
+    return Counter(names.values())
+
+
+def _calculate_accuracy_plan(page, plan_url, quantity):
+    page.goto(plan_url)
+    page.locator('#calculate-design-btn').click()
+    expect(page).to_have_url(plan_url)
+    leaf_row = page.locator('tr').filter(has=page.get_by_role('link', name='ux-acceptance-leaf', exact=True))
+    expect(leaf_row.locator('td').nth(4)).to_have_text('1')
+    expect(leaf_row.locator('td').nth(6)).to_have_text('1')
+    server_row = page.locator('tr').filter(has=page.get_by_role('link', name='ux-acceptance-server', exact=True))
+    expect(server_row.locator('td').nth(2)).to_have_text(str(quantity))
+
+
+def _generate_and_wait_for_exact_job(page, plan_url):
+    page.goto(plan_url)
+    start_generation_via_modal(page)
+    expect(page).to_have_url(JOB_URL_RE, timeout=15000)
+    job_url = page.url
+    job_id = re.search(r'/core/jobs/(\d+)/', job_url).group(1)
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        job = _api_json(page, f'/api/core/jobs/{job_id}/')
+        assert str(job['id']) == job_id
+        assert job['name'] == f'Generate devices for plan: {ACCURACY_PLAN}'
+        status = job['status']['value']
+        if status == 'completed':
+            assert job['started'] and job['completed']
+            assert not job['error'], job['error']
+            page.goto(job_url)
+            expect(page.get_by_text('Completed', exact=True).first).to_be_visible()
+            return job_id
+        assert status in ('pending', 'scheduled', 'running'), job
+        page.wait_for_timeout(1000)
+    raise AssertionError(f'Job {job_id} did not complete: {job}')
+
+
+def _assert_accuracy_inventory_and_export(page, plan_url, quantity):
+    plan_pk = re.search(r'/topology-plans/(\d+)/', plan_url).group(1)
+    expected_links = ACCURACY_LINKS[:quantity]
+    servers = {server.split('/')[0] for server, _ in expected_links}
+    devices, cables = _plan_inventory(page, plan_pk)
+    assert Counter(name for _, name in devices) == Counter(servers | {ACCURACY_LEAF})
+    expected_pairs = Counter(tuple(sorted((tuple(a.split('/', 1)), tuple(b.split('/', 1)))))
+                             for a, b in expected_links)
+    assert Counter(pair for _, pair in cables) == expected_pairs
+    assert _ui_device_names(page, plan_pk) == Counter(servers | {ACCURACY_LEAF})
+    page.goto(plan_url)
+    with page.expect_download(timeout=15000) as download_info:
+        page.locator('a.btn:has-text("Export YAML")').click()
+    download = download_info.value
+    assert download.failure() is None
+    documents = list(yaml.safe_load_all(Path(download.path()).read_text()))
+    assert all(isinstance(doc, dict) for doc in documents), documents
+    assert Counter(doc['kind'] for doc in documents) == {
+        'Server': quantity, 'Switch': 1, 'Connection': quantity,
+        'Fabric': 1, 'VLANNamespace': 1, 'IPv4Namespace': 1}
+    assert Counter(doc['metadata']['name'] for doc in documents if doc['kind'] == 'Server') == Counter(servers)
+    assert [doc['metadata']['name'] for doc in documents if doc['kind'] == 'Switch'] == [ACCURACY_LEAF]
+    exported = []
+    for doc in documents:
+        if doc['kind'] == 'Connection':
+            assert set(doc['spec']) == {'unbundled'}, doc
+            link = doc['spec']['unbundled']['link']
+            exported.append((link['server']['port'], link['switch']['port']))
+    assert Counter(exported) == Counter(expected_links)
+    # Inspection/export must not replace inventory identities or relationships.
+    assert _plan_inventory(page, plan_pk) == (devices, cables)
+
+
+class TestTopologyAccuracyJourney:
+    def test_calculate_generate_update_and_export_exact_topology(self, authenticated_page):
+        page = authenticated_page
+        plan_url = _required_plan_url(page, ACCURACY_PLAN)
+        other_url = _required_plan_url(page, PLAN2)
+        other_pk = re.search(r'/topology-plans/(\d+)/', other_url).group(1)
+        other_before = _plan_inventory(page, other_pk)
+        assert other_before[0] and other_before[1], 'Isolation control must contain real inventory'
+        plan_pk = re.search(r'/topology-plans/(\d+)/', plan_url).group(1)
+        assert _plan_inventory(page, plan_pk) == ((), ()), 'Plan 4 must start ungenerated'
+
+        _calculate_accuracy_plan(page, plan_url, 3)
+        first_job = _generate_and_wait_for_exact_job(page, plan_url)
+        _assert_accuracy_inventory_and_export(page, plan_url, 3)
+        assert _plan_inventory(page, other_pk) == other_before
+
+        page.goto(plan_url)
+        page.get_by_role('link', name='ux-acceptance-server', exact=True).click()
+        page.locator('a[href$="/edit/"]').click()
+        page.locator('#id_quantity').fill('4')
+        page.get_by_role('button', name='Save', exact=True).click()
+        expect(page.locator('#id_quantity')).to_have_count(0)  # Form errors cannot look like a save.
+        _calculate_accuracy_plan(page, plan_url, 4)
+        expect(page.locator('#generate-btn')).to_contain_text('Update Devices')
+        second_job = _generate_and_wait_for_exact_job(page, plan_url)
+        assert second_job != first_job
+        _assert_accuracy_inventory_and_export(page, plan_url, 4)
+        assert _plan_inventory(page, other_pk) == other_before
