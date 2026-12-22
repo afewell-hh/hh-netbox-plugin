@@ -70,6 +70,9 @@ def _declaration(endpoint):
     attrs = endpoint.get('attributes') or {}
     if not isinstance(attrs, dict):
         return None, 'unknown_optic_attributes'
+    # A malformed present declaration is not an omitted declaration.
+    if 'breakout_topology' in attrs and not isinstance(attrs['breakout_topology'], str):
+        return None, 'invalid_breakout_type'
     medium = _text(attrs.get('medium'))
     assembly = _text(attrs.get('cable_assembly_type'))
     if assembly in _ASSEMBLIES or medium in _ASSEMBLIES:

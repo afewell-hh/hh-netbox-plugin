@@ -49,6 +49,53 @@ class LinkDeclarationTests(SimpleTestCase):
                 self.assertIsNone(item.additional_assembly_quantity)
                 self.assertTrue(item.reason)
 
+    def test_present_nonstring_breakout_never_infers_fiber_quantity(self):
+        for value in (None, False, True, 0, 1, 1.5, [], ['1x400g'], {}, {'mode': '1x400g'}):
+            for side in (0, 1):
+                with self.subTest(value=value, side=side):
+                    endpoints = [declared_endpoint(10), declared_endpoint(20)]
+                    endpoints[side]['attributes']['breakout_topology'] = value
+                    item = classify_link(1, 'example-fabric', 'host-switch', *endpoints)
+                    self.assertEqual(item.classification, 'unclassified')
+                    self.assertIsNone(item.additional_assembly_quantity)
+                    self.assertEqual(item.reason, 'invalid_breakout_type')
+
+    def test_present_nonstring_breakout_never_infers_integrated_quantity(self):
+        for kind in ('DAC', 'ACC', 'AOC'):
+            for value in (None, False, True, 0, 1, 1.5, [], ['1x400g'], {}, {'mode': '1x400g'}):
+                for side in (0, 1):
+                    with self.subTest(kind=kind, value=value, side=side):
+                        endpoints = [dict(declared_endpoint(n), attributes={
+                            'medium': kind, 'breakout_topology': '1x400g'}) for n in (10, 20)]
+                        endpoints[side]['attributes']['breakout_topology'] = value
+                        item = classify_link(1, 'example-fabric', 'host-switch', *endpoints, {10})
+                        self.assertEqual(item.classification, 'unclassified')
+                        self.assertIsNone(item.additional_assembly_quantity)
+                        self.assertEqual(item.reason, 'invalid_breakout_type')
+
+    def test_string_and_omitted_breakout_contracts_preserved(self):
+        for kind in ('SMF', 'DAC', 'ACC', 'AOC'):
+            for mode in ('omitted', '', '  ', '1x400g', '1X400G'):
+                with self.subTest(kind=kind, mode=mode):
+                    endpoints = [declared_endpoint(n) for n in (10, 20)]
+                    for endpoint in endpoints:
+                        endpoint['attributes']['medium'] = kind
+                        if mode == 'omitted':
+                            del endpoint['attributes']['breakout_topology']
+                        else:
+                            endpoint['attributes']['breakout_topology'] = mode
+                    item = classify_link(1, 'example-fabric', 'host-switch', *endpoints)
+                    self.assertEqual(item.classification, 'declared_fiber' if kind == 'SMF' else 'integrated_assembly')
+                    self.assertEqual(item.additional_assembly_quantity, 1)
+            for mode in ('1x', 'garbage', '1x200g'):
+                with self.subTest(kind=kind, invalid_mode=mode):
+                    endpoints = [declared_endpoint(n) for n in (10, 20)]
+                    for endpoint in endpoints:
+                        endpoint['attributes'].update(medium=kind, breakout_topology=mode)
+                    item = classify_link(1, 'example-fabric', 'host-switch', *endpoints)
+                    self.assertEqual(item.classification, 'unclassified')
+                    self.assertIsNone(item.additional_assembly_quantity)
+
     def test_real_naming_rule_legacy_and_shared_lane_paths(self):
         self.assertEqual(resolve_cage('nic-p1', nic_slot='nic', template_names=['p0', 'p1']), ('cage-1', 0, ''))
         self.assertEqual(resolve_cage('nic-p1', nic_slot='nic', template_names=['p0', 'p1'],
@@ -182,6 +229,37 @@ class PhysicalLinkExportTests(_BOMFixtureMixin, TestCase):
             path = Path(directory)/'unknown.csv'
             call_command('export_plan_bom', str(self.plan.pk), output=str(path), output_format='links-csv', stdout=StringIO())
             self.assertTrue(all(x['additional_assembly_quantity'] == '' for x in csv.DictReader(StringIO(path.read_text()))))
+
+    def test_malformed_breakout_export_retains_unknown_and_inventory(self):
+        # Persist a malformed legacy declaration: consumers cannot assume model validation ran.
+        ModuleType.objects.filter(pk=self.optic_type.pk).update(attribute_data={
+            'medium': 'SMF', 'connector': 'MPO-12', 'breakout_topology': []})
+        Interface.objects.filter(device__in=self.switches).update(name='E1/1')
+
+        def inventory():
+            return {model.__name__: list(model.objects.order_by('pk').values())
+                    for model in (ModuleType, Module, ModuleBay, Interface, Cable)}
+
+        before = inventory()
+        expected_ids = sorted(c.pk for c in self.cables)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'malformed.json'
+            call_command('export_plan_bom', str(self.plan.pk), output=str(path),
+                         output_format='json', stdout=StringIO())
+            rows = json.loads(path.read_text())['links']
+            self.assertEqual(sorted(i for row in rows for i in row['cable_ids']), expected_ids)
+            self.assertTrue(all(row['classification'] == 'unclassified' for row in rows))
+            self.assertTrue(all(row['reason'] == 'invalid_breakout_type' for row in rows))
+            self.assertTrue(all(row['additional_assembly_quantity'] is None for row in rows))
+            path = Path(directory) / 'malformed.csv'
+            call_command('export_plan_bom', str(self.plan.pk), output=str(path),
+                         output_format='links-csv', stdout=StringIO())
+            rows = list(csv.DictReader(StringIO(path.read_text())))
+            self.assertEqual(sorted(int(row['cable_id']) for row in rows), expected_ids)
+            self.assertTrue(all(row['classification'] == 'unclassified' for row in rows))
+            self.assertTrue(all(row['reason'] == 'invalid_breakout_type' for row in rows))
+            self.assertTrue(all(row['additional_assembly_quantity'] == '' for row in rows))
+        self.assertEqual(inventory(), before)
 
     def test_endpoint_outside_plan_is_unclassified(self):
         self.host.custom_field_data = {'hedgehog_plan_id': 'not-this-plan'}
