@@ -569,15 +569,27 @@ class ExplicitFabricNativePlanTestCase(_HHFabGateBase):
         self.assertIn(hashlib.sha256(expected.encode()).hexdigest(), output.getvalue())
         self.assertIn(hashlib.sha256(FABRIC_YAML.encode()).hexdigest(), output.getvalue())
 
-    def test_command_without_explicit_fabric_uses_built_in_default(self):
-        """Since issue #777, every export embeds a built-in default Fabric CRD
-        (wide enough for any topology this generator currently produces), so
-        a bare export with no --fabric-config is self-contained and passes
-        native validation on its own -- --fabric-config exists to override
-        that default, not to supply a Fabric the wiring otherwise lacks."""
+    def test_command_without_explicit_fabric_reports_missing_context(self):
+        """No target configuration is invented to make native admission pass."""
         output = StringIO()
-        call_command('validate_wiring_yaml', str(self.plan.pk), stdout=output)
-        self.assertIn('[PASS]', output.getvalue())
+        with self.assertRaisesMessage(CommandError, 'hhfab validation failed'):
+            call_command('validate_wiring_yaml', str(self.plan.pk), stdout=output)
+        self.assertIn('fabric default not found', output.getvalue())
+        self.assertNotIn('[PASS]', output.getvalue())
+
+    def test_explicit_context_only_changes_fabric_documents(self):
+        import copy
+        import yaml
+        from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
+        supplied = hhfab.validate_fabric_config(FABRIC_YAML)
+        before = copy.deepcopy(supplied)
+        plain = list(yaml.safe_load_all(generate_yaml_for_plan(self.plan)))
+        explicit = list(yaml.safe_load_all(generate_yaml_for_plan(
+            self.plan, fabric_config=supplied)))
+        self.assertFalse([d for d in plain if d and d.get('kind') == 'Fabric'])
+        self.assertEqual([d for d in explicit if d and d.get('kind') == 'Fabric'], before)
+        self.assertEqual([d for d in explicit if d and d.get('kind') != 'Fabric'], plain)
+        self.assertEqual(supplied, before)
 
     def test_nondefault_context_is_not_renamed_to_make_wiring_pass(self):
         """Supplying a Fabric named something other than 'default' is embedded
