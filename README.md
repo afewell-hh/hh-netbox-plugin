@@ -30,29 +30,15 @@ A NetBox plugin for managing Hedgehog fabric Custom Resource Definitions (CRDs) 
 
 ## Installation
 
-1. Install the plugin:
-```bash
-pip install netbox-hedgehog
-```
+Use the [source-checkout installation guide](INSTALLATION.md) for the container
+configuration, dependencies, migration checks and DIET verification steps.
+Select an identified repository revision and use the same source in the web and
+background-worker containers. The guide names the tested NetBox Docker baseline;
+it does not establish compatibility with every newer NetBox version.
 
-2. Add to NetBox configuration:
-```python
-PLUGINS = [
-    'netbox_hedgehog',
-]
-
-PLUGINS_CONFIG = {
-    'netbox_hedgehog': {
-        'kubernetes_config_file': '/path/to/kubeconfig',
-        'sync_interval': 300,  # seconds
-    }
-}
-```
-
-3. Run migrations:
-```bash
-python manage.py migrate netbox_hedgehog
-```
+Source-checkout verification does not qualify a PyPI, wheel or sdist installation.
+Do not assume a package with the same name contains the selected repository revision
+or all of its runtime data.
 
 ## Configuration
 
