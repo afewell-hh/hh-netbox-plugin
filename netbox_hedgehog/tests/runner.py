@@ -99,9 +99,40 @@ class UnpreparedTarget(RuntimeError):
         super().__init__(f'Unprepared test database aliases: {", ".join(self.aliases)}')
 
 
-def _route(conn):
+def _check_database_settings(requested):
+    # PostgreSQL merges OPTIONS into the connection parameters. Reject
+    # alternate destinations before even asking Django to create databases.
+    # Check against the original configured databases before Django rewrites
+    # NAME. Even an explicitly configured TEST.NAME can collide with one.
+    ordinary = {_route(s) for s in getattr(connections, 'settings', {}).values()}
+    invalid = set()
+    for alias in requested:
+        if alias not in connections:
+            invalid.add(alias)
+            continue
+        settings = connections[alias].settings_dict
+        test = settings.get('TEST') or {}
+        if not test.get('MIRROR'):
+            target = test.get('NAME') or f"test_{settings['NAME']}"
+            if _route(dict(settings, NAME=target)) in ordinary:
+                invalid.add(alias)
+        options = settings.get('OPTIONS') or {}
+        if options.keys() & {'dbname', 'database', 'host', 'hostaddr', 'port', 'service', 'dsn'}:
+            invalid.add(alias)
+    if invalid:
+        raise UnpreparedTarget(invalid)
+
+
+def _connected_to_configured_database(conn):
+    # Django updates mirror settings without closing an existing connection.
+    # Check the driver's live database name without opening a cursor.
+    driver = getattr(conn, 'connection', None)
+    return driver is None or driver.info.dbname == conn.settings_dict['NAME']
+
+
+def _route(settings):
     # Include the server, since different servers can have identical DB names.
-    return tuple(conn.settings_dict.get(key) for key in ('ENGINE', 'HOST', 'PORT', 'NAME'))
+    return tuple(settings.get(key) for key in ('ENGINE', 'HOST', 'PORT', 'NAME'))
 
 
 def _prepared_routes(requested, config, owners):
@@ -117,13 +148,14 @@ def _prepared_routes(requested, config, owners):
         expected = test.get('NAME') or f'test_{old_name}'
         if (alias not in requested or alias in routes or connections[alias] is not conn
                 or test.get('MIRROR') or not old_name or expected == old_name
-                or settings.get('NAME') != expected or not _is_test_database(conn)):
+                or settings.get('NAME') != expected or not _is_test_database(conn)
+                or not _connected_to_configured_database(conn)):
             invalid.add(alias)
             continue
 
         # Django returns the owner first, followed by shared connections
         # with destroy=False. A follower alone cannot establish ownership.
-        route = _route(conn)
+        route = _route(conn.settings_dict)
         if destroy is True and route not in owned_routes:
             owned_routes.add(route)
             owners.append(record)
@@ -138,7 +170,8 @@ def _prepared_routes(requested, config, owners):
         if alias in connections:
             conn = connections[alias]
             source = (conn.settings_dict.get('TEST') or {}).get('MIRROR')
-            if source in routes and _route(conn) == routes[source]:
+            if (source in routes and _route(conn.settings_dict) == routes[source]
+                    and _connected_to_configured_database(conn)):
                 continue
         invalid.add(alias)
 
@@ -155,6 +188,7 @@ class DietTestRunner(DiscoverRunner):
         # Django defaults to all aliases only when omitted or None. An
         # explicitly empty selection legitimately prepares no database.
         requested = set(connections if aliases is None else aliases)
+        _check_database_settings(requested)
         config = super().setup_databases(**kwargs)
         owners = []
         try:
