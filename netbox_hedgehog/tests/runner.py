@@ -104,7 +104,10 @@ def _check_database_settings(requested):
     # alternate destinations before even asking Django to create databases.
     # Check against the original configured databases before Django rewrites
     # NAME. Even an explicitly configured TEST.NAME can collide with one.
-    ordinary = {_route(s) for s in getattr(connections, 'settings', {}).values()}
+    ordinary_names = set()
+    for settings in getattr(connections, 'settings', {}).values():
+        options = settings.get('OPTIONS') or {}
+        ordinary_names.update((settings['NAME'], options.get('dbname'), options.get('database')))
     invalid = set()
     for alias in requested:
         if alias not in connections:
@@ -114,7 +117,7 @@ def _check_database_settings(requested):
         test = settings.get('TEST') or {}
         if not test.get('MIRROR'):
             target = test.get('NAME') or f"test_{settings['NAME']}"
-            if _route(dict(settings, NAME=target)) in ordinary:
+            if target in ordinary_names:
                 invalid.add(alias)
         options = settings.get('OPTIONS') or {}
         if options.keys() & {'dbname', 'database', 'host', 'hostaddr', 'port', 'service', 'dsn'}:
