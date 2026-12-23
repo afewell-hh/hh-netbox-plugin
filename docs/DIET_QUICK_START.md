@@ -24,7 +24,7 @@ The DIET module helps you:
 
 ## Prerequisites
 
-- NetBox 4.0+ with Hedgehog plugin installed
+- Hedgehog plugin installed using the [tested container baseline and installation checks](../INSTALLATION.md).
 - User account with appropriate permissions:
   - `netbox_hedgehog.view_*` - View DIET objects
   - `netbox_hedgehog.add_*` - Create DIET objects
