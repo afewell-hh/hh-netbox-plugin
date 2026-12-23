@@ -890,6 +890,48 @@ def _same_lane_exclusivity(lane):
         yield _child_db_name(lane)
 
 
+def _require_guard_output(stdout, aliases):
+    for alias in aliases:
+        expected = (f"DIET-643: autovacuum disabled on {alias} for "
+                    "dcim_modulebay, dcim_module, dcim_device")
+        if expected not in stdout.splitlines():
+            raise AssertionError(f"Missing complete guard output for {alias}: {stdout[-800:]}")
+
+
+def _prepare_secondary(workspace, name, environment, timeout):
+    """Migrate the claimed target as default before testing two-alias reuse.
+
+    NetBox extras/0100 issues queries on default even when migrating another
+    alias. Give that migration its own process with only the secondary test
+    target. This does not exercise cold migration through a secondary alias.
+    """
+    root = Path(workspace)
+    (root / "hh715_bootstrap_settings.py").write_text(
+        "from netbox.settings import *\n"
+        "DATABASES = {'default': DATABASES['default']}\n"
+        f"DATABASES['default'].setdefault('TEST', {{}})['NAME'] = {name!r}\n",
+        encoding="utf-8")
+    (root / "hh715_disposable" / "bootstrap.py").write_text(
+        _BODY.format(receipt=RECEIPT_VARIABLE, cases=CASE_DB), encoding="utf-8")
+    receipt = root / "bootstrap.jsonl"
+    env = dict(environment, DJANGO_SETTINGS_MODULE="hh715_bootstrap_settings")
+    env[RECEIPT_VARIABLE] = str(receipt)
+    process = subprocess.run(
+        [sys.executable, "manage.py", "test", "hh715_disposable.bootstrap",
+         f"--testrunner={RUNNER_LABEL}", "--noinput", "--keepdb", "-v", "1"],
+        cwd="/opt/netbox/netbox", env=env, timeout=timeout,
+        capture_output=True, text=True)
+    log = process.stdout + process.stderr
+    (root / "bootstrap.log").write_text(log, encoding="utf-8")
+    if process.returncode:
+        raise AssertionError(f"Secondary preparation failed (rc={process.returncode}): {log[-1600:]}")
+    _require_guard_output(process.stdout, ("default",))
+    rows = [json.loads(line) for line in receipt.read_text(encoding="utf-8").splitlines()]
+    if (len(rows) != 1 or rows[0]["body"] != "database_backed"
+            or rows[0]["server_db_names"] != {"default": name}):
+        raise AssertionError(f"Secondary preparation did not reach {name!r}: {rows!r}")
+
+
 def run_supported_runner(cases, *, label=None, extra_args=(), timeout=600,
                          extra_alias=False, clear_evidence=False):
     """Spawn the real runner on a disposable module and report facts."""
@@ -1025,9 +1067,15 @@ def run_supported_runner(cases, *, label=None, extra_args=(), timeout=600,
             child_test_db, lane_retained)
         if secondary_test_db:
             _arrange_child_disposal(secondary_test_db, lane_retained)
+            _prepare_secondary(workspace, secondary_test_db, environment, timeout)
         completed = subprocess.run(
             argv, capture_output=True, text=True, timeout=timeout,
             env=environment, cwd="/opt/netbox/netbox")
+        if secondary_test_db:
+            (Path(workspace) / "multi-alias.log").write_text(
+                completed.stdout + completed.stderr, encoding="utf-8")
+            if completed.returncode == 0:
+                _require_guard_output(completed.stdout, ("default", "secondary"))
 
     bodies = []
     if receipts.exists():
