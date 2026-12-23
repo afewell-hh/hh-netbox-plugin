@@ -1521,4 +1521,3 @@ class ProtectedAdapterSelection(SimpleTestCase):
         self.assertEqual(
             failing, [],
             f"the selection reported success with failing rows: {failing[:4]}")
-
