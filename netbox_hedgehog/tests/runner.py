@@ -91,22 +91,122 @@ def apply_autovacuum_guard(alias: str = 'default') -> list:
     return altered
 
 
-class DietTestRunner(DiscoverRunner):
-    """DiscoverRunner that installs the DIET-643 autovacuum guard.
+class UnpreparedTarget(RuntimeError):
+    """Requested aliases and Django's disposable database routes disagree."""
 
-    The guard is applied after the test database exists and before any test
-    runs, so no class can leave empty-table statistics for its successor.
-    """
+    def __init__(self, aliases):
+        self.aliases = sorted(aliases)
+        super().__init__(f'Unprepared test database aliases: {", ".join(self.aliases)}')
+
+
+def _check_database_settings(requested):
+    # PostgreSQL merges OPTIONS into the connection parameters. Reject
+    # alternate destinations before even asking Django to create databases.
+    # Check against the original configured databases before Django rewrites
+    # NAME. Even an explicitly configured TEST.NAME can collide with one.
+    ordinary_names = set()
+    for settings in getattr(connections, 'settings', {}).values():
+        options = settings.get('OPTIONS') or {}
+        ordinary_names.update((settings['NAME'], options.get('dbname'), options.get('database')))
+    invalid = set()
+    for alias in requested:
+        if alias not in connections:
+            invalid.add(alias)
+            continue
+        settings = connections[alias].settings_dict
+        test = settings.get('TEST') or {}
+        if not test.get('MIRROR'):
+            target = test.get('NAME') or f"test_{settings['NAME']}"
+            if target in ordinary_names:
+                invalid.add(alias)
+        options = settings.get('OPTIONS') or {}
+        if options.keys() & {'dbname', 'database', 'host', 'hostaddr', 'port', 'service', 'dsn'}:
+            invalid.add(alias)
+    if invalid:
+        raise UnpreparedTarget(invalid)
+
+
+def _connected_to_configured_database(conn):
+    # Django updates mirror settings without closing an existing connection.
+    # Check the driver's live database name without opening a cursor.
+    driver = getattr(conn, 'connection', None)
+    return driver is None or driver.info.dbname == conn.settings_dict['NAME']
+
+
+def _route(settings):
+    # Include the server, since different servers can have identical DB names.
+    return tuple(settings.get(key) for key in ('ENGINE', 'HOST', 'PORT', 'NAME'))
+
+
+def _prepared_routes(requested, config, owners):
+    """Collect verified owners for failure cleanup, then validate all aliases."""
+    routes = {}
+    invalid = set()
+    owned_routes = set()
+    for record in config:
+        conn, old_name, destroy = record
+        alias = conn.alias
+        settings = conn.settings_dict
+        test = settings.get('TEST') or {}
+        expected = test.get('NAME') or f'test_{old_name}'
+        if (alias not in requested or alias in routes or connections[alias] is not conn
+                or test.get('MIRROR') or not old_name or expected == old_name
+                or settings.get('NAME') != expected or not _is_test_database(conn)
+                or not _connected_to_configured_database(conn)):
+            invalid.add(alias)
+            continue
+
+        # Django returns the owner first, followed by shared connections
+        # with destroy=False. A follower alone cannot establish ownership.
+        route = _route(conn.settings_dict)
+        if destroy is True and route not in owned_routes:
+            owned_routes.add(route)
+            owners.append(record)
+        elif destroy is not False or route not in owned_routes:
+            invalid.add(alias)
+            continue
+        routes[alias] = route
+
+    # Explicit mirrors are omitted from the teardown records. Require a
+    # prepared source and verify where Django actually routed the mirror.
+    for alias in requested - routes.keys():
+        if alias in connections:
+            conn = connections[alias]
+            source = (conn.settings_dict.get('TEST') or {}).get('MIRROR')
+            if (source in routes and _route(conn.settings_dict) == routes[source]
+                    and _connected_to_configured_database(conn)):
+                continue
+        invalid.add(alias)
+
+    if invalid:
+        raise UnpreparedTarget(invalid)
+    return routes
+
+
+class DietTestRunner(DiscoverRunner):
+    """Install the DIET-643 guard only on selected, prepared test targets."""
 
     def setup_databases(self, **kwargs):
+        aliases = kwargs.get('aliases')
+        # Django defaults to all aliases only when omitted or None. An
+        # explicitly empty selection legitimately prepares no database.
+        requested = set(connections if aliases is None else aliases)
+        _check_database_settings(requested)
         config = super().setup_databases(**kwargs)
-        for alias in connections:
-            try:
+        owners = []
+        try:
+            routes = _prepared_routes(requested, config, owners)
+            for alias in routes:
                 altered = apply_autovacuum_guard(alias)
-            except RuntimeError as exc:
-                # A non-test alias is a configuration problem worth surfacing,
-                # not a reason to silently continue.
-                raise
-            if altered and self.verbosity >= 1:
-                print(f'DIET-643: autovacuum disabled on {alias} for {", ".join(altered)}')
+                if altered and self.verbosity >= 1:
+                    print(f'DIET-643: autovacuum disabled on {alias} for {", ".join(altered)}')
+        except BaseException:
+            # DiscoverRunner enters its teardown block only after this
+            # method returns. Preserve the primary error even if cleanup fails.
+            if owners:
+                try:
+                    self.teardown_databases(owners)
+                except Exception:
+                    logger.exception('DIET-715: failed to clean up prepared test databases')
+            raise
         return config
