@@ -10,8 +10,8 @@ evidence. Unresolved discrepancies must be reconciled, not assumed away.
 
 | Need | Start here | Notes |
 |------|-----------|-------|
-| Install and configure the plugin | [Installation](../INSTALLATION.md), [root README](../README.md#installation) | Setup, version and runtime requirements are not restated here. Follow those files and check them against your NetBox version. |
-| Plan a topology (DIET) | [DIET Quick Start](DIET_QUICK_START.md) | Design-time usage path. |
+| Install and configure the plugin | [Installation](../INSTALLATION.md), [root README](../README.md#installation) | Start with the fresh local lab for the published DIET topology release. It covers the pinned source, web and worker services and first login. |
+| Plan a topology (DIET) | [DIET Quick Start](DIET_QUICK_START.md) | Build a three-server plan from the installed catalog, verify the wiring and BOM, then update to four servers. |
 | DIET topology plan YAML | [DIET Topology Plan YAML Reference](DIET_TOPOLOGY_PLAN_YAML_REFERENCE.md) | Reference for the YAML loaded by `apply_diet_test_case`. |
 | Shared physical NIC cages (`hnp_nic_cage_map`) | [Schema, absent vs present key, and ingest rules](DIET_TOPOLOGY_PLAN_YAML_REFERENCE.md#mapped-nic-cage-layouts-hnp_nic_cage_map); [native API configuration how-to](DIET_TEST_CASES.md#configuring-a-mapped-nic-type-through-the-native-netbox-api) | Optional metadata on a NIC ModuleType. It is configured only through the native NetBox ModuleType/Profile API and checked with a read-back; YAML ingest only references it. Synthetic behavior only, with no hardware or optical qualification. The how-to is a maintained section inside an otherwise historical scenario page (see below). |
 | Portable text interchange | [Paste-only interchange prerequisite](../README.md#paste-only-interchange-prerequisite) | Host-setting prerequisite; not a full interchange usage guide. See [Text interchange](#text-interchange) below. |
