@@ -1,37 +1,27 @@
-"""
-E2E Tests for Generate Devices Workflow (DIET-110)
+"""Browser coverage for generation, rejection and plan-scoped regeneration.
 
-These tests use Playwright to verify that users can generate NetBox devices
-from topology plans using a real browser, ensuring the complete UX flow works.
-
-WHY E2E TESTS ARE NEEDED:
-- Generate Devices involves complex multi-step workflows
-- Preview page calculations and rendering require JavaScript
-- Success/error messages are only visible in the browser
-- Device creation verification requires navigating between pages
-- Backend integration tests cannot verify the complete user experience
-
-WHAT THESE TESTS VERIFY:
-- Generate Devices button is visible on plan detail page
-- Clicking button shows preview page with accurate counts
-- Preview page displays warnings for empty plans
-- Generate confirmation creates actual devices in NetBox
-- Success messages appear after generation
-- Generated devices are tagged and findable
-- Regeneration workflow handles existing devices correctly
-- Plan-scoped regeneration doesn't affect other plans (multi-tenant safety)
-
-RUNNING THESE TESTS:
-See netbox_hedgehog/tests/test_e2e/README.md for setup instructions.
+The historical preview test IDs now exercise the expectation modal. The live
+server submits real jobs to a private RQ queue serviced against Django's test DB.
 """
 
 import os
-import time
+import signal
 import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+import django_rq
+from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.core.management import call_command
-from django.contrib.auth import get_user_model
-from dcim.models import Device
+from django.db import connection
+from django.urls import reverse
+from django_rq.settings import QUEUES
+from rq import SimpleWorker
+
+from core.models import Job
+from dcim.models import Cable, Device, Interface
+from netbox_hedgehog.models.topology_planning import GenerationState, TopologyPlan
 
 from .helpers import create_base_test_data, cleanup_base_test_data, get_test_server_nic
 
@@ -104,6 +94,28 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
 
     def setUp(self):
         """Set up test user, test data, and browser page"""
+        # StaticLiveServerTestCase shares the process (and DB settings) with
+        # this thread. Route NetBox's queue lookup before any browser action.
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT current_database()')
+            database = cursor.fetchone()[0]
+        self.assertEqual(database, connection.settings_dict['NAME'])
+        self.assertTrue(database.startswith('test_'), database)
+        queue_name = f'diet812-{uuid4().hex}'
+        self.enterContext(patch.dict(QUEUES, {queue_name: dict(QUEUES['default'], ASYNC=True)}))
+        self.queue = django_rq.get_queue(queue_name)
+        self.assertEqual(self.queue.job_ids, [])
+        self.addCleanup(self.queue.delete)
+
+        def private_queue(model):
+            # Executed in the live request thread before Job.enqueue saves.
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT current_database()')
+                self.assertEqual(cursor.fetchone(), (database,))
+            return queue_name
+
+        self.enterContext(patch('core.models.jobs.get_queue_for_model', private_queue))
+
         # Create superuser for testing
         self.user = User.objects.create_user(
             username='e2e_generate_test_user',
@@ -114,6 +126,7 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
 
         # Create base test data (DeviceTypes, Extensions, etc.)
         self.test_data = create_base_test_data()
+        self.addCleanup(cleanup_base_test_data)
 
         # Create new page for each test
         self.page = self.context.new_page()
@@ -123,9 +136,6 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
 
     def tearDown(self):
         """Clean up after each test"""
-        # Clean up base test data
-        cleanup_base_test_data()
-
         if hasattr(self, 'page'):
             self.page.close()
         if hasattr(self, 'user'):
@@ -140,23 +150,25 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
         self.page.click('button[type="submit"]')
         self.page.wait_for_load_state('networkidle')
 
-    def _create_test_plan_with_servers(self):
+    def _create_test_plan_with_servers(self, prefix='test'):
         """Create a topology plan with server classes for testing"""
         from netbox_hedgehog.models.topology_planning import (
-            TopologyPlan, PlanServerClass, PlanServerConnection, PlanSwitchClass,
+            PlanServerClass, PlanServerConnection, PlanSwitchClass,
             SwitchPortZone,
         )
 
         # Create plan
         plan = TopologyPlan.objects.create(
-            name=f'E2E Generate Test Plan {int(time.time())}',
+            name=f'E2E Generate Test Plan {prefix}',
             customer_name='E2E Test Customer'
         )
+
+        self.addCleanup(plan.delete)
 
         # Create server class
         server_class = PlanServerClass.objects.create(
             plan=plan,
-            server_class_id='e2e-test-servers',
+            server_class_id=f'e2e-{prefix}-servers',
             description='E2E Test Servers',
             category='gpu',
             quantity=3,  # 3 servers
@@ -167,7 +179,7 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
         # Create switch class (for connections)
         switch_class = PlanSwitchClass.objects.create(
             plan=plan,
-            switch_class_id='e2e-test-frontend-leaf',
+            switch_class_id=f'e2e-{prefix}-frontend-leaf',
             fabric='frontend',
             hedgehog_role='server-leaf',
             calculated_quantity=2,
@@ -179,6 +191,8 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
             switch_class=switch_class,
             zone_name='server-downlinks',
             zone_type='server',
+            port_spec='1-48',
+            breakout_option=self.test_data['breakout'],
         )
 
         # Create server connection (to frontend switches)
@@ -198,333 +212,179 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
 
         return plan
 
-    # =========================================================================
-    # BASIC WORKFLOW Tests
-    # =========================================================================
+    def _open_plan(self, plan):
+        response = self.page.goto(self.live_server_url + plan.get_absolute_url())
+        self.assertEqual(response.status, 200)
+        button = self.page.locator('#generate-btn')
+        expect(button).to_be_visible()
+        expect(button).to_be_enabled()
+        return button
+
+    def _expect_estimates(self, devices=5, interfaces=12, cables=6):
+        modal = self.page.locator('#expectationGuidanceModal')
+        expect(modal).to_be_visible()
+        expect(modal.locator('#expected-devices')).to_have_text(str(devices))
+        expect(modal.locator('#expected-interfaces')).to_have_text(str(interfaces))
+        expect(modal.locator('#expected-cables')).to_have_text(str(cables))
+        expect(modal.locator('#proceedGenerationBtn')).to_be_enabled()
+
+    def _expect_destructive_warning(self):
+        warning = self.page.locator('#destructiveConfirmModal')
+        expect(warning).to_be_visible()
+        expect(warning).to_contain_text('Confirm Destructive Regeneration')
+        expect(warning).to_contain_text('delete and recreate all devices, interfaces, and cables for this plan')
+        expect(self.page.locator('#expectationGuidanceModal')).to_be_hidden()
+        return warning
+
+    def _submit(self, plan):
+        url = self.live_server_url + reverse(
+            'plugins:netbox_hedgehog:topologyplan_generate_update', args=[plan.pk]
+        )
+        with self.page.expect_response(
+            lambda response: response.request.method == 'POST' and response.url == url
+        ) as response:
+            self.page.locator('#proceedGenerationBtn').click()
+        self.assertEqual(response.value.status, 302)
+        return response.value.headers['location']
+
+    def _generate(self, plan, *, regenerate=False):
+        button = self._open_plan(plan)
+        button.click()
+        if regenerate:
+            self._expect_destructive_warning().locator('#confirmDestructiveBtn').click()
+        self._expect_estimates()
+        location = self._submit(plan)
+
+        state = GenerationState.objects.get(plan=plan)
+        self.assertEqual(state.status, 'queued')
+        job = state.job
+        self.assertEqual(job.name, f'Generate devices for plan: {plan.name}')
+        self.assertEqual(job.user_id, self.user.pk)
+        self.assertEqual(job.status, 'pending')
+        self.assertEqual(location, job.get_absolute_url())
+        expect(self.page).to_have_url(self.live_server_url + location)
+        self.assertEqual(self.queue.job_ids, [str(job.job_id)])
+
+        # The Compose worker uses the service DB. Consume only our queued UUID
+        # in this process, on the same test DB the live request used.
+        worker = SimpleWorker([self.queue], connection=self.queue.connection)
+        handlers = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGALRM)}
+        try:
+            self.assertTrue(worker.work(burst=True, max_jobs=1, logging_level='WARNING'))
+        finally:
+            for sig, handler in handlers.items():
+                signal.signal(sig, handler)
+        self.assertEqual(self.queue.job_ids, [])
+        job.refresh_from_db()
+        self.assertEqual(job.status, 'completed', job.error)
+        self.assertTrue(job.started and job.completed)
+        self.assertFalse(job.error)
+        # The generator replaces the queued state, so always read it afresh.
+        completed = GenerationState.objects.get(plan=plan)
+        self.assertEqual(completed.job_id, job.pk)
+        self.assertEqual(completed.status, 'generated', completed.mismatch_report)
+        self.assertEqual((completed.device_count, completed.cable_count), (5, 6))
+        self.page.reload()
+        status = self.page.locator('tr').filter(has=self.page.get_by_text('Status', exact=True))
+        expect(status.locator('td .badge')).to_have_text('Completed')
+        return job.pk
+
+    def _inventory(self, plan):
+        """Check each declared 200G link and return stable identities for comparison."""
+        scope = {'custom_field_data__hedgehog_plan_id': str(plan.pk)}
+        devices = Device.objects.filter(**scope)
+        cables = Cable.objects.filter(**scope)
+        server = plan.server_classes.get().server_class_id
+        leaf = plan.switch_classes.get().switch_class_id
+        names = {f'{server}-{n:03d}' for n in (1, 2, 3)} | {f'{leaf}-01', f'{leaf}-02'}
+        by_id = dict(devices.values_list('pk', 'name'))
+        self.assertCountEqual(by_id.values(), names)
+        self.assertEqual(devices.filter(tags__slug='hedgehog-generated').count(), 5)
+        self.assertEqual(cables.filter(tags__slug='hedgehog-generated').count(), 6)
+
+        links = {}
+        endpoints = {}
+        for cable in cables:
+            (a,), (b,) = cable.a_terminations, cable.b_terminations
+            links[cable.pk] = (by_id[a.device_id], a.name, by_id[b.device_id], b.name)
+            endpoints[cable.pk] = (a.pk, b.pk)
+        self.assertCountEqual(links.values(), [
+            (f'{server}-{n:03d}', f'nic-test-p{port}', f'{leaf}-{port+1:02d}', f'E1/1/{n}')
+            for n in (1, 2, 3) for port in (0, 1)
+        ])
+        return by_id, links, endpoints
 
     def test_generate_button_visible_on_plan_detail(self):
-        """
-        Test that Generate Devices button is visible on plan detail page.
-
-        Verifies:
-        - Button exists
-        - Button is clickable
-        - User with proper permissions sees the button
-        """
-        # Create test plan
         plan = self._create_test_plan_with_servers()
-
-        try:
-            # Navigate to plan detail page
-            detail_url = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan.pk}/"
-            self.page.goto(detail_url)
-            self.page.wait_for_load_state('networkidle')
-
-            # Verify Generate Devices button exists
-            generate_button = self.page.locator('a:has-text("Generate Devices"), button:has-text("Generate Devices")').first
-
-            # Button should be visible for superuser
-            self.assertGreater(generate_button.count(), 0,
-                             "Generate Devices button should exist on plan detail page")
-
-            # Verify button is clickable (not disabled)
-            if generate_button.is_visible():
-                is_enabled = not generate_button.is_disabled()
-                self.assertTrue(is_enabled,
-                              "Generate Devices button should be enabled")
-
-        finally:
-            plan.delete()
+        expect(self._open_plan(plan)).to_have_text('Generate Devices')
 
     def test_generate_preview_page_loads_with_counts(self):
-        """
-        Test that clicking Generate Devices shows preview page with device counts.
-
-        This is CRITICAL - validates that the preview page works correctly.
-
-        Verifies:
-        - Preview page loads
-        - Device counts are displayed
-        - Server count is correct
-        - Switch count is displayed
-        """
-        # Create test plan
         plan = self._create_test_plan_with_servers()
-
-        try:
-            # Navigate to plan detail page
-            detail_url = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan.pk}/"
-            self.page.goto(detail_url)
-            self.page.wait_for_load_state('networkidle')
-
-            # Click Generate Devices button
-            generate_button = self.page.locator('a:has-text("Generate Devices")').first
-            generate_button.click()
-            self.page.wait_for_load_state('networkidle')
-
-            # Verify we're on the preview page
-            current_url = self.page.url
-            self.assertIn('/generate/', current_url)
-
-            # Verify preview page shows counts
-            page_content = self.page.content().lower()
-
-            # Should show device-related information
-            self.assertTrue(
-                'device' in page_content or 'server' in page_content,
-                "Preview page should display device information"
-            )
-
-            # Should show server count (3 servers)
-            self.assertIn('3', self.page.content(),
-                         "Preview should show server count of 3")
-
-        finally:
-            plan.delete()
+        button = self._open_plan(plan)
+        for obj, column, count in [
+            (plan.server_classes.get(), 2, '3'), (plan.switch_classes.get(), 6, '2'),
+        ]:
+            link = self.page.locator(f'td:first-child a[href="{obj.get_absolute_url()}"]')
+            row = self.page.locator('tr').filter(has=link)
+            expect(row.locator('td').nth(column)).to_have_text(count)
+        button.click()
+        self._expect_estimates()
+        self.assertFalse(GenerationState.objects.filter(plan=plan).exists())
+        self.assertEqual(self.queue.job_ids, [])
 
     def test_generate_preview_shows_warnings_for_empty_plan(self):
-        """
-        Test that preview shows warnings when plan has no servers or switches.
-
-        Verifies:
-        - Empty plan warning appears
-        - User is informed before generation
-        """
-        from netbox_hedgehog.models.topology_planning import TopologyPlan
-
-        # Create empty plan (no servers)
-        empty_plan = TopologyPlan.objects.create(
-            name='E2E Empty Test Plan',
-            customer_name='E2E Empty'
-        )
-
-        try:
-            # Navigate to plan detail page
-            detail_url = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{empty_plan.pk}/"
-            self.page.goto(detail_url)
-            self.page.wait_for_load_state('networkidle')
-
-            # Click Generate Devices button
-            generate_button = self.page.locator('a:has-text("Generate Devices")').first
-            generate_button.click()
-            self.page.wait_for_load_state('networkidle')
-
-            # Verify we're on the preview page
-            current_url = self.page.url
-            self.assertIn('/generate/', current_url)
-
-            # Verify warning/alert appears about empty plan
-            page_content = self.page.content().lower()
-            has_warning = (
-                'warning' in page_content or
-                'no server' in page_content or
-                'empty' in page_content or
-                'no devices' in page_content
-            )
-            self.assertTrue(has_warning,
-                           "Preview should show warning for empty plan")
-
-        finally:
-            empty_plan.delete()
-
-    # =========================================================================
-    # GENERATION WORKFLOW Tests
-    # =========================================================================
+        plan = TopologyPlan.objects.create(name='E2E Empty Test Plan', customer_name='E2E Empty')
+        self.addCleanup(plan.delete)
+        button = self._open_plan(plan)
+        expect(self.page.get_by_text('No server classes defined yet.', exact=True)).to_be_visible()
+        expect(self.page.get_by_text('No switch classes defined yet.', exact=True)).to_be_visible()
+        button.click()
+        self._expect_estimates(0, 0, 0)
+        self.assertEqual(self._submit(plan), plan.get_absolute_url())
+        expect(self.page).to_have_url(self.live_server_url + plan.get_absolute_url())
+        expect(self.page.get_by_text(
+            'Cannot generate devices: plan requires at least one server class.', exact=True
+        )).to_be_visible()
+        self.assertFalse(GenerationState.objects.filter(plan=plan).exists())
+        self.assertFalse(Job.objects.filter(user=self.user).exists())
+        self.assertEqual(self.queue.job_ids, [])
+        for model in (Device, Interface, Cable):
+            self.assertFalse(model.objects.exists(), model.__name__)
 
     def test_generate_confirm_creates_devices(self):
-        """
-        Test the complete generate workflow: preview → confirm → devices created.
-
-        This is the MOST CRITICAL test - validates that generation actually works.
-
-        Verifies:
-        1. Preview page loads correctly
-        2. Confirm button works
-        3. Devices are created in NetBox
-        4. Success message appears
-        5. User is redirected appropriately
-        """
-        # Create test plan
         plan = self._create_test_plan_with_servers()
-
-        try:
-            # Navigate to plan detail page
-            detail_url = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan.pk}/"
-            self.page.goto(detail_url)
-            self.page.wait_for_load_state('networkidle')
-
-            # Click Generate Devices
-            generate_button = self.page.locator('a:has-text("Generate Devices")').first
-            generate_button.click()
-            self.page.wait_for_load_state('networkidle')
-
-            # We're on preview page - click Generate/Confirm button
-            confirm_button = self.page.locator(
-                'button:has-text("Generate Devices"), '
-                'button:has-text("Generate"), '
-                'input[type="submit"][value*="Generate"]'
-            ).first
-
-            self.assertGreater(confirm_button.count(), 0,
-                             "Generate confirmation button should exist on preview page")
-
-            # Click confirm (expect navigation/redirect)
-            confirm_button.click()
-            self.page.wait_for_load_state('networkidle')
-            time.sleep(0.5)  # Brief wait for success message
-
-            # Verify success message appears
-            page_content = self.page.content().lower()
-            has_success = (
-                'generation complete' in page_content or
-                'success' in page_content or
-                'created' in page_content
-            )
-            self.assertTrue(has_success,
-                           "Success message should appear after generation")
-
-            # Verify devices were actually created in database
-            # Should have 3 servers + 2 switches = 5 devices minimum
-            generated_devices = Device.objects.filter(name__startswith='e2e-test-')
-            device_count = generated_devices.count()
-            self.assertGreater(device_count, 0,
-                             "Devices should be created in NetBox database")
-
-        finally:
-            # Cleanup generated devices
-            Device.objects.filter(name__startswith='e2e-test-').delete()
-            plan.delete()
-
-    # =========================================================================
-    # REGENERATION WORKFLOW Tests
-    # =========================================================================
+        self._generate(plan)
+        self._inventory(plan)
 
     def test_regeneration_shows_warning(self):
-        """
-        Test that regenerating a plan shows warning about previous generation.
-
-        Verifies:
-        1. First generation succeeds
-        2. Second generation attempt shows warning/message
-        3. User is informed about regeneration implications
-        """
-        # Create test plan
         plan = self._create_test_plan_with_servers()
-
-        try:
-            # First generation
-            detail_url = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan.pk}/"
-            self.page.goto(detail_url)
-            self.page.wait_for_load_state('networkidle')
-
-            # Click Generate
-            self.page.click('a:has-text("Generate Devices")')
-            self.page.wait_for_load_state('networkidle')
-
-            # Confirm generation
-            confirm_button = self.page.locator('button:has-text("Generate Devices"), button:has-text("Generate")').first
-            confirm_button.click()
-            self.page.wait_for_load_state('networkidle')
-            time.sleep(0.5)
-
-            # Now try to generate again (regeneration)
-            self.page.goto(detail_url)
-            self.page.wait_for_load_state('networkidle')
-
-            # Click Generate Devices again
-            self.page.click('a:has-text("Generate Devices")')
-            self.page.wait_for_load_state('networkidle')
-
-            # Verify warning/message about regeneration appears
-            page_content = self.page.content().lower()
-            has_regeneration_indicator = (
-                'regenerate' in page_content or
-                'previously generated' in page_content or
-                'already generated' in page_content or
-                'replace' in page_content
-            )
-            self.assertTrue(has_regeneration_indicator,
-                           "Preview should indicate this is a regeneration")
-
-        finally:
-            # Cleanup
-            Device.objects.filter(name__startswith='e2e-test-').delete()
-            plan.delete()
+        job_id = self._generate(plan)
+        before = self._inventory(plan)
+        self._open_plan(plan).click()
+        warning = self._expect_destructive_warning()
+        warning.get_by_role('button', name='Cancel').click()
+        expect(warning).to_be_hidden()
+        expect(self.page.locator('#expectationGuidanceModal')).to_be_hidden()
+        self.assertEqual(self.queue.job_ids, [])
+        self.assertEqual(GenerationState.objects.get(plan=plan).job_id, job_id)
+        self.assertEqual(self._inventory(plan), before)
 
     def test_plan_scoped_regeneration_isolation(self):
-        """
-        Test that regenerating Plan A doesn't affect Plan B (multi-tenant safety).
+        plan_a = self._create_test_plan_with_servers('a')
+        plan_b = self._create_test_plan_with_servers('b')
+        first = self._generate(plan_a)
+        a_devices, a_links, _ = self._inventory(plan_a)
+        other = self._generate(plan_b)
+        before = self._inventory(plan_b)
+        self.assertEqual(self._inventory(plan_a)[:2], (a_devices, a_links))
 
-        This is CRITICAL for multi-plan environments.
-
-        Verifies:
-        1. Generate Plan A
-        2. Generate Plan B
-        3. Count Plan B devices
-        4. Regenerate Plan A
-        5. Verify Plan B device count unchanged
-        """
-        # Create two separate plans
-        plan_a = self._create_test_plan_with_servers()
-        plan_a.name = 'E2E Plan A'
-        plan_a.save()
-
-        plan_b = self._create_test_plan_with_servers()
-        plan_b.name = 'E2E Plan B'
-        plan_b.save()
-
-        try:
-            # Generate Plan A
-            detail_url_a = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan_a.pk}/"
-            self.page.goto(detail_url_a)
-            self.page.wait_for_load_state('networkidle')
-            self.page.click('a:has-text("Generate Devices")')
-            self.page.wait_for_load_state('networkidle')
-            self.page.click('button:has-text("Generate Devices"), button:has-text("Generate")')
-            self.page.wait_for_load_state('networkidle')
-            time.sleep(0.5)
-
-            # Generate Plan B
-            detail_url_b = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan_b.pk}/"
-            self.page.goto(detail_url_b)
-            self.page.wait_for_load_state('networkidle')
-            self.page.click('a:has-text("Generate Devices")')
-            self.page.wait_for_load_state('networkidle')
-            self.page.click('button:has-text("Generate Devices"), button:has-text("Generate")')
-            self.page.wait_for_load_state('networkidle')
-            time.sleep(0.5)
-
-            # Count Plan B devices
-            plan_b_devices_before = Device.objects.filter(
-                name__contains=f'plan-{plan_b.pk}'
-            ).count()
-
-            # Regenerate Plan A
-            self.page.goto(detail_url_a)
-            self.page.wait_for_load_state('networkidle')
-            self.page.click('a:has-text("Generate Devices")')
-            self.page.wait_for_load_state('networkidle')
-            self.page.click('button:has-text("Generate Devices"), button:has-text("Generate")')
-            self.page.wait_for_load_state('networkidle')
-            time.sleep(0.5)
-
-            # Verify Plan B devices unchanged
-            plan_b_devices_after = Device.objects.filter(
-                name__contains=f'plan-{plan_b.pk}'
-            ).count()
-
-            self.assertEqual(plan_b_devices_before, plan_b_devices_after,
-                           "Plan B devices should be unchanged when regenerating Plan A")
-
-        finally:
-            # Cleanup
-            Device.objects.filter(name__startswith='e2e-test-').delete()
-            plan_a.delete()
-            plan_b.delete()
-
-    # =========================================================================
-    # PERMISSION Tests
-    # =========================================================================
+        replacement = self._generate(plan_a, regenerate=True)
+        self.assertNotIn(replacement, (first, other))
+        new_devices, new_links, _ = self._inventory(plan_a)
+        self.assertTrue(a_devices.keys().isdisjoint(new_devices))
+        self.assertTrue(a_links.keys().isdisjoint(new_links))
+        self.assertEqual(GenerationState.objects.get(plan=plan_b).job_id, other)
+        self.assertEqual(self._inventory(plan_b), before)
 
     def test_permission_denied_without_change_permission(self):
         """
@@ -554,6 +414,7 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
             # that's exactly why the username field never appeared. A
             # fresh browser context has its own cookie jar.
             limited_context = self.browser.new_context()
+            self.addCleanup(limited_context.close)
             limited_page = limited_context.new_page()
             login_url = f"{self.live_server_url}/login/"
             limited_page.goto(login_url)
@@ -564,7 +425,8 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
 
             # Try to access generate URL directly
             generate_url = f"{self.live_server_url}/plugins/hedgehog/topology-plans/{plan.pk}/generate/"
-            limited_page.goto(generate_url)
+            response = limited_page.goto(generate_url)
+            self.assertEqual(response.status, 403)
             limited_page.wait_for_load_state('networkidle')
 
             # NetBox should show permission denied
@@ -582,9 +444,5 @@ class GenerateDevicesE2ETestCase(StaticLiveServerTestCase):
             self.assertTrue(has_permission_denied,
                            "User without permission should see access denied message")
 
-            # Cleanup limited page/context
-            limited_context.close()
-
         finally:
             limited_user.delete()
-            plan.delete()
