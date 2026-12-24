@@ -2,6 +2,10 @@
 
 A NetBox plugin for managing Hedgehog fabric Custom Resource Definitions (CRDs) with a self-service catalog interface.
 
+For **DIET topology planning**, start with the [local installation walkthrough](INSTALLATION.md)
+and [first design](docs/DIET_QUICK_START.md). The lab covers calculation,
+generation, updates and wiring and BOM downloads without a Kubernetes cluster.
+
 ## Features
 
 - **Self-Service Catalog**: Web-based interface for creating and managing Hedgehog fabric CRDs
@@ -30,15 +34,12 @@ A NetBox plugin for managing Hedgehog fabric Custom Resource Definitions (CRDs) 
 
 ## Installation
 
-Use the [source-checkout installation guide](INSTALLATION.md) for the container
-configuration, dependencies, migration checks and DIET verification steps.
-Select an identified repository revision and use the same source in the web and
-background-worker containers. The guide names the tested NetBox Docker baseline;
-it does not establish compatibility with every newer NetBox version.
-
-Source-checkout verification does not qualify a PyPI, wheel or sdist installation.
-Do not assume a package with the same name contains the selected repository revision
-or all of its runtime data.
+The [DIET topology release](https://github.com/afewell-hh/hh-netbox-plugin/releases/tag/release-2026-12-24-diet-topology)
+uses source tag `release-2026-12-24-diet-topology`. Follow the
+[installation guide](INSTALLATION.md) for the pinned NetBox Docker checkout,
+shared web and worker image, migrations, login and verification. The earlier
+`v0.2.0` tag points to different code. The tested route uses a source checkout.
+Package-manager, wheel and sdist installation remain unverified.
 
 ## Configuration
 
@@ -67,6 +68,11 @@ never overridden by the plugin.
 
 ## Usage
 
+### Design a topology with DIET
+
+Follow the [DIET Quick Start](docs/DIET_QUICK_START.md) to build and verify
+a small plan. The Kubernetes workflows below are separate from the DIET lab.
+
 ### Managing Fabrics
 
 1. Navigate to **Plugins > Hedgehog > Fabrics**
@@ -89,11 +95,11 @@ The plugin provides real-time status monitoring for all CRDs:
 
 ## Development
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for development setup and contribution guidelines.
+See [Contributing](docs/CONTRIBUTING.md) for development setup and contribution guidelines.
 
 ## License
 
-Apache License 2.0 - see [LICENSE](LICENSE) for details.
+The [package metadata](setup.py) declares Apache License 2.0.
 
 ## Support
 
