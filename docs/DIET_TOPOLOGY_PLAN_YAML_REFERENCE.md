@@ -244,6 +244,8 @@ Notes:
 
 - `device_type` points to `reference_data.device_types[].id`.
 - Switch classes reference this object, not raw `device_type`.
+- In v1 ensure mode, omitting `hedgehog_profile_name` preserves the existing
+  profile name. Supply the field only when you intend to set it explicitly.
 
 #### `breakout_options[]`
 
