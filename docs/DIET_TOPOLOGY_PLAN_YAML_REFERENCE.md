@@ -568,6 +568,14 @@ Rules:
   `redundancy_type` set.
 - `distribution: rail-optimized` should include `rail`.
 
+When you export generated wiring, independent bonds on the same server
+and switches remain separate Connection resources. A unique device-based
+name stays unchanged. If names collide, the exporter adds a deterministic
+suffix based on the server name and original `connection_id` to each
+affected bond, keeping names within 62 characters. Adding or removing a
+second bond can therefore change the first bond's exported name. Compare
+the new wiring with the previous export before applying it.
+
 ### `expected`
 
 Optional assertion block used by the loader after apply.
