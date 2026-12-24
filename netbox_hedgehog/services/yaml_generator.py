@@ -11,7 +11,7 @@ NOT a plan-based generator. Port names come from Interface.name (authoritative).
 import re
 import hashlib
 from typing import Dict, Any, List
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 _LOW_SPEED_THRESHOLD_GBPS = 100
 # Native wiring metadata and referenced object names reserve one label character.
@@ -1406,13 +1406,35 @@ class YAMLGenerator:
 
         return server_crds
 
+    def _name_independent_bonds(self, bonds, other_connections):
+        """Keep unique legacy names. Disambiguate every member of a collision."""
+        counts = Counter(doc['metadata']['name'] for doc in other_connections)
+        counts.update(doc['metadata']['name'] for _, _, doc in bonds)
+        reserved = set(counts)
+        # The declaration is unique per server. Use its original spelling so
+        # e.g. "bond_a" and "bond-a" remain distinct after name normalization.
+        # Sort only to make secondary collisions independent of cable order.
+        for server, connection_id, doc in sorted(bonds, key=lambda bond: bond[:2]):
+            base = doc['metadata']['name']
+            if counts[base] == 1:
+                continue
+            identity = f'{server}\0{connection_id}'
+            suffix = hashlib.sha256(identity.encode()).hexdigest()[:16]
+            candidate = self._bounded_crd_name(f'{base}-{suffix}')
+            attempt = 0
+            while candidate in reserved:
+                attempt += 1
+                candidate = self._bounded_crd_name(f'{base}-{suffix}-{attempt}')
+            reserved.add(candidate)
+            doc['metadata']['name'] = candidate
+
     def _generate_connection_crds(self) -> List[Dict[str, Any]]:
         """
         Generate Connection CRDs from NetBox Cables with MCLAG/ESLAG/bundled support (Issue #151).
 
         Routes cables to appropriate CRD types based on hedgehog_zone classification:
         - 'peer' + 'session' → mclagDomain
-        - 'server' → mclag/eslag/bundled (grouped by server)
+        - 'server' → mclag/eslag/bundled (grouped by server and connection ID)
         - fabric (switch↔switch, no zone) → fabric
         - unbundled (server↔switch, single link) → unbundled
 
@@ -1586,7 +1608,8 @@ class YAMLGenerator:
 
         # Generate server connection CRDs (mclag/eslag/bundled/unbundled)
         server_conn_crds = []
-        for (server_device, _connection_id), links in server_links.items():
+        bonds = []
+        for (server_device, connection_id), links in server_links.items():
             declared_conn_type = links[0].get('conn_type', '')
 
             if declared_conn_type == ConnectionTypeChoices.UNBUNDLED:
@@ -1621,11 +1644,13 @@ class YAMLGenerator:
 
                 if switch1 == switch2:
                     # Same switch → bundled
-                    server_conn_crds.append(self._create_bundled_crd(server_device, switch1, links))
+                    doc = self._create_bundled_crd(server_device, switch1, links)
+                    bonds.append((server_device.name, connection_id, doc))
                 else:
                     # Different switches → mclag only when switch class declares mclag intent
                     if self._get_switch_redundancy_type(switch1) == 'mclag':
-                        server_conn_crds.append(self._create_mclag_crd(server_device, switch1, switch2, links))
+                        doc = self._create_mclag_crd(server_device, switch1, switch2, links)
+                        bonds.append((server_device.name, connection_id, doc))
                     else:
                         for ld in links:
                             server_conn_crds.append(self._create_unbundled_crd({
@@ -1641,11 +1666,13 @@ class YAMLGenerator:
 
                 if len(unique_switches) == 1:
                     # All same switch → bundled
-                    server_conn_crds.append(self._create_bundled_crd(server_device, links[0]['switch_device'], links))
+                    doc = self._create_bundled_crd(server_device, links[0]['switch_device'], links)
+                    bonds.append((server_device.name, connection_id, doc))
                 else:
                     # Multiple switches → eslag only when switch class declares eslag intent
                     if self._get_switch_redundancy_type(links[0]['switch_device']) == 'eslag':
-                        server_conn_crds.append(self._create_eslag_crd(server_device, links))
+                        doc = self._create_eslag_crd(server_device, links)
+                        bonds.append((server_device.name, connection_id, doc))
                     else:
                         for ld in links:
                             server_conn_crds.append(self._create_unbundled_crd({
@@ -1675,7 +1702,9 @@ class YAMLGenerator:
             ]
             mesh_crds.append(self._create_mesh_crd(switch_a, switch_b, formatted_links))
 
-        return mclag_domain_crds + server_conn_crds + unbundled_crds + fabric_crds + mesh_crds
+        connections = mclag_domain_crds + server_conn_crds + unbundled_crds + fabric_crds + mesh_crds
+        self._name_independent_bonds(bonds, connections)
+        return connections + [doc for _, _, doc in bonds]
 
     def _generate_fabrics(self) -> List[Dict[str, Any]]:
         """Emit only caller-owned target configuration, without choosing ASNs.

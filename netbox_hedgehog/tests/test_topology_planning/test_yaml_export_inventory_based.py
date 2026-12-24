@@ -1040,6 +1040,148 @@ class YAMLExportUnbundledUniquenessTestCase(YAMLExportTestBase):
                          f"to ensure uniqueness when multiple ports connect to same switch")
 
 
+class IndependentBondExportTestCase(YAMLExportTestBase):
+    """DIET-810: independent declarations must survive inventory and download."""
+
+    def setUp(self):
+        self.client.force_login(self.user)
+        self.device_ext.hedgehog_profile_name = 'celestica-ds5000'
+        self.device_ext.save()
+        self.plan = TopologyPlan.objects.create(name='Independent bonds', created_by=self.user)
+        self.server = PlanServerClass.objects.create(
+            plan=self.plan, server_class_id='server', category=ServerClassCategoryChoices.GPU,
+            quantity=1, gpus_per_server=0, server_device_type=self.server_type,
+        )
+        self.leaf = PlanSwitchClass.objects.create(
+            plan=self.plan, switch_class_id='leaf', fabric=FabricTypeChoices.FRONTEND,
+            hedgehog_role=HedgehogRoleChoices.SERVER_LEAF, device_type_extension=self.device_ext,
+            uplink_ports_per_switch=0, calculated_quantity=None,
+        )
+        self.zone = SwitchPortZone.objects.create(
+            switch_class=self.leaf, zone_name='server', zone_type=PortZoneTypeChoices.SERVER,
+            port_spec='1-48', breakout_option=self.breakout_4x200,
+            allocation_strategy=AllocationStrategyChoices.SEQUENTIAL,
+        )
+
+    def _declare(self, ids=('group-0', 'group-1'), kind=ConnectionTypeChoices.BUNDLED):
+        for index, connection_id in enumerate(ids):
+            nic = PlanServerNIC.objects.create(
+                server_class=self.server, nic_id=f'nic{index}', module_type=self.nic_module_type,
+            )
+            connection = PlanServerConnection(
+                server_class=self.server, connection_id=connection_id, nic=nic,
+                ports_per_connection=2, hedgehog_conn_type=kind, speed=200,
+                distribution=ConnectionDistributionChoices.SAME_SWITCH, target_zone=self.zone,
+            )
+            connection.full_clean()
+            connection.save()
+        url = reverse('plugins:netbox_hedgehog:topologyplan_recalculate', args=[self.plan.pk])
+        self.assertEqual(self.client.post(url, follow=True).status_code, 200)
+        self.leaf.refresh_from_db()
+        self.assertEqual(self.leaf.calculated_quantity, 1)
+
+    def _generate_and_download(self):
+        DeviceGenerator(self.plan).generate_all()
+        url = reverse('plugins:netbox_hedgehog:topologyplan_export', args=[self.plan.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIn('attachment', response['Content-Disposition'])
+        return response.content.decode()
+
+    @staticmethod
+    def _connections(content):
+        return [doc for doc in yaml.safe_load_all(content) if doc and doc['kind'] == 'Connection']
+
+    def _bond_names(self):
+        content = self._generate_and_download()
+        expected = {}
+        for cable in Cable.objects.filter(custom_field_data__hedgehog_plan_id=str(self.plan.pk)):
+            self.assertEqual(cable.custom_field_data['hedgehog_conn_type'], 'bundled')
+            server, = cable.a_terminations
+            switch, = cable.b_terminations
+            pair = (f'{server.device.name}/{server.name}', f'{switch.device.name}/{switch.name}')
+            expected.setdefault(cable.custom_field_data['hedgehog_connection_id'], []).append(pair)
+
+        ids = list(self.server.connections.values_list('connection_id', flat=True))
+        self.assertCountEqual(expected, ids)
+        for index, connection_id in enumerate(ids):
+            self.assertCountEqual(expected[connection_id], [
+                (f'server-001/nic{index}-p{port}', f'leaf-01/E1/1/{2 * index + port + 1}')
+                for port in range(2)
+            ])
+
+        connections = self._connections(content)
+        self.assertEqual(len(connections), len(ids))
+        names = {}
+        for doc in connections:
+            self.assertEqual(set(doc['spec']), {'bundled'})
+            pairs = [(link['server']['port'], link['switch']['port'])
+                     for link in doc['spec']['bundled']['links']]
+            name = doc['metadata']['name']
+            self.assertEqual(doc['metadata']['namespace'], 'default')
+            self.assertRegex(name, r'^[a-z0-9][a-z0-9-]*[a-z0-9]$')
+            self.assertLessEqual(len(name), 62)
+            names[tuple(sorted(pairs))] = name
+        self.assertCountEqual(names, [tuple(sorted(pairs)) for pairs in expected.values()])
+        self.assertEqual(len(set(names.values())), len(ids), names)
+        return names
+
+    def test_two_bonds_keep_their_endpoints_and_names_across_regeneration(self):
+        self._declare()
+        self.assertEqual(self._bond_names(), self._bond_names())
+
+    def test_names_follow_connection_ids_when_inventory_order_is_reversed(self):
+        self._declare()
+        original = self._bond_names()
+        # Swap the declarations on these two sets of cables. The first group
+        # encountered by the exporter is now group-1, with different endpoints.
+        for cable in Cable.objects.filter(custom_field_data__hedgehog_plan_id=str(self.plan.pk)):
+            previous = cable.custom_field_data['hedgehog_connection_id']
+            cable.custom_field_data['hedgehog_connection_id'] = (
+                'group-1' if previous == 'group-0' else 'group-0'
+            )
+            cable.save()
+        url = reverse('plugins:netbox_hedgehog:topologyplan_export', args=[self.plan.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        docs = self._connections(response.content)
+        self.assertEqual(len(docs), 2)
+        for doc in docs:
+            links = doc['spec']['bundled']['links']
+            pairs = tuple(sorted((link['server']['port'], link['switch']['port']) for link in links))
+            self.assertIn(pairs, original)
+            self.assertNotEqual(doc['metadata']['name'], original[pairs])
+        self.assertCountEqual([doc['metadata']['name'] for doc in docs], original.values())
+
+    def test_download_passes_native_validation_with_explicit_fabric(self):
+        from netbox_hedgehog.services import hhfab
+        from .test_hhfab_context_unit import FABRIC_YAML
+
+        self._declare()
+        content = self._generate_and_download()
+        self.assertEqual(len(self._connections(content)), 2)
+        success, stdout, stderr = hhfab.validate_yaml(content, fabric_yaml=FABRIC_YAML)
+        self.assertTrue(success, stdout + stderr)
+
+    def test_distinct_long_ids_that_normalize_identically(self):
+        self._declare(('a' * 98 + '-b', 'a' * 98 + '_b'))
+        self._bond_names()
+
+    def test_single_bond_preserves_short_name(self):
+        self._declare(('group-0',))
+        self.assertEqual(list(self._bond_names().values()), ['server-001-bundled-leaf-01'])
+
+    def test_unbundled_declarations_stay_separate(self):
+        self._declare(kind=ConnectionTypeChoices.UNBUNDLED)
+        docs = self._connections(self._generate_and_download())
+        self.assertCountEqual([doc['metadata']['name'] for doc in docs], [
+            f'server-001-nic{nic}-p{port}--unbundled--leaf-01'
+            for nic in range(2) for port in range(2)
+        ])
+        for doc in docs:
+            self.assertEqual(set(doc['spec']), {'unbundled'})
+
+
 class YAMLExportRedundancyCRDsTestCase(YAMLExportTestBase):
     """Test MCLAG/ESLAG/bundled Connection CRDs and SwitchGroup export."""
 
@@ -1185,6 +1327,48 @@ class YAMLExportRedundancyCRDsTestCase(YAMLExportTestBase):
         domain_spec = domain_crds[0]['spec']['mclagDomain']
         self.assertEqual(len(domain_spec.get('peerLinks', [])), 2)
         self.assertEqual(len(domain_spec.get('sessionLinks', [])), 2)
+
+    def _check_repeated_redundant_groups(self, kind, count):
+        plan = TopologyPlan.objects.create(name=f'Two {kind} groups', created_by=self.user)
+        PlanSwitchClass.objects.create(
+            plan=plan, switch_class_id='leaf', fabric=FabricTypeChoices.FRONTEND,
+            hedgehog_role=HedgehogRoleChoices.SERVER_LEAF, device_type_extension=self.device_ext,
+            calculated_quantity=count, redundancy_type=kind, redundancy_group='pair', groups=['pair'],
+        )
+        server = self._create_server_device(plan, 'compute-' + 'x' * 42)
+        leaves = [self._create_switch_device(plan, f'leaf-{n}', 'leaf') for n in range(count)]
+        expected = []
+        for group in range(2):
+            pairs = []
+            for n, leaf in enumerate(leaves):
+                host_port = self._create_interface(server, f'nic{group}-p{n}')
+                leaf_port = self._create_interface(leaf, f'E1/{group + 1}')
+                cable = self._create_cable(plan, host_port, leaf_port, PortZoneTypeChoices.SERVER)
+                cable.custom_field_data.update(hedgehog_connection_id=f'group-{group}',
+                                               hedgehog_conn_type=kind)
+                cable.save()
+                pairs.append((f'{server.name}/{host_port.name}', f'{leaf.name}/{leaf_port.name}'))
+            expected.append(sorted(pairs))
+        self._create_generation_state(plan, count + 1, 4 * count, 2 * count)
+        url = reverse('plugins:netbox_hedgehog:topologyplan_export', args=[plan.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.content)
+        docs = [d for d in yaml.safe_load_all(response.content) if d and d['kind'] == 'Connection']
+        actual = []
+        for doc in docs:
+            self.assertEqual(set(doc['spec']), {kind})
+            actual.append(sorted((link['server']['port'], link['switch']['port'])
+                                 for link in doc['spec'][kind]['links']))
+            self.assertLessEqual(len(doc['metadata']['name']), 62)
+            self.assertRegex(doc['metadata']['name'], r'^[a-z0-9][a-z0-9-]*[a-z0-9]$')
+        self.assertCountEqual(actual, expected)
+        self.assertEqual(len({doc['metadata']['name'] for doc in docs}), 2)
+
+    def test_two_mclag_groups_on_one_pair(self):
+        self._check_repeated_redundant_groups('mclag', 2)
+
+    def test_two_eslag_groups_on_three_leaves(self):
+        self._check_repeated_redundant_groups('eslag', 3)
 
     def test_export_generates_mclag_connections(self):
         """Server dual-homing to MCLAG pair exports mclag Connection CRD."""
