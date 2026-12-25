@@ -25,8 +25,8 @@ from typing import List, Dict, Any
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from dcim.models import DeviceType, Manufacturer
-from netbox_hedgehog.models.topology_planning import DeviceTypeExtension
+from dcim.models import DeviceType, Manufacturer, ModuleBayTemplate
+from netbox_hedgehog.models.topology_planning import BreakoutOption, DeviceTypeExtension
 from netbox_hedgehog.utils.fabric_import import (
     FabricProfileGoParser,
     FabricProfileImporter,
@@ -49,6 +49,11 @@ class Command(BaseCommand):
         parser.add_argument(
             "--profiles",
             help="Comma-separated list of profile names to import (default: all)"
+        )
+        parser.add_argument(
+            "--repair-group-speeds",
+            action="store_true",
+            help="Add source group speeds to exact legacy default policies on upgrade",
         )
         parser.add_argument(
             "--dry-run",
@@ -148,7 +153,9 @@ class Command(BaseCommand):
                     continue
 
                 # Import the profile
-                result = self._import_profile(parsed_data, importer)
+                result = self._import_profile(
+                    parsed_data, importer, repair_group_speeds=options["repair_group_speeds"]
+                )
 
                 # Update stats
                 if result["device_type_created"]:
@@ -358,7 +365,9 @@ class Command(BaseCommand):
     def _import_profile(
         self,
         parsed_data: Dict[str, Any],
-        importer: FabricProfileImporter
+        importer: FabricProfileImporter,
+        *,
+        repair_group_speeds: bool = False,
     ) -> Dict[str, Any]:
         """
         Import a single profile into NetBox.
@@ -407,10 +416,12 @@ class Command(BaseCommand):
             device_type.model = profile_name
             device_type.save(update_fields=["model"])
 
-        # Create or update extension (only fills empty fields)
+        # Create or update the extension before adding templates.
         # Check if extension already exists to determine created vs updated
         extension_exists = DeviceTypeExtension.objects.filter(device_type=device_type).exists()
-        extension = importer.create_or_update_extension(device_type, parsed_data)
+        importer.create_or_update_extension(
+            device_type, parsed_data, repair_group_speeds=repair_group_speeds
+        )
         extension_created = not extension_exists
 
         # Create interface templates (only if missing)
@@ -425,6 +436,20 @@ class Command(BaseCommand):
         # Create breakout options (only if missing)
         # Returns count of newly created options
         breakout_options_created = importer.create_breakout_options(port_profiles)
+        for mode in importer.grouped_speed_modes(spec):
+            _, created = BreakoutOption.objects.get_or_create(
+                breakout_id=mode, defaults=importer.parse_breakout_mode_name(mode)
+            )
+            breakout_options_created += int(created)
+
+        # A standalone upgrade does not run bootstrap's global bay pass.
+        # Add only the cages for this profile's grouped interfaces.
+        for name, port in ports.items():
+            if "group" in port:
+                ModuleBayTemplate.objects.get_or_create(
+                    device_type=device_type, name=name,
+                    defaults={"label": f"Transceiver bay for {name}"},
+                )
 
         return {
             "device_type_created": device_type_created,
