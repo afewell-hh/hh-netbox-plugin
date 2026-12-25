@@ -259,3 +259,60 @@ class PortReferenceBoundaryTestCase(unittest.TestCase):
 
     def test_dotted_continuation_is_unresolved(self):
         self.assertIsNone(self._profile('"QSFP28-100G" + %s.Foo' % self.SUFFIX))
+
+
+class GroupedPortParserTestCase(unittest.TestCase):
+    """DIET-818: the port group, not a device-wide default, supplies the profile."""
+
+    def setUp(self):
+        self.parser = FabricProfileGoParser()
+        self.sources = Path(__file__).resolve().parents[2] / 'fabric_profiles'
+
+    def test_bundled_group_members_and_uplink_boundary(self):
+        for model, width in [('dell_s5248f_on', 4), ('edgecore_dcs203', 12)]:
+            with self.subTest(model=model):
+                path = self.sources / f'p_bcm_{model}.go'
+                ports = self.parser.parse_profile_from_file(str(path))['spec']['ports']
+                for number in range(1, 49):
+                    port = ports[f'E1/{number}']
+                    self.assertEqual(port.get('group'), str(1 + (number - 1) // width))
+                    self.assertEqual(port.get('profile'), 'SFP28-25G')
+                self.assertNotIn('group', ports['E1/49'])
+                self.assertEqual(ports['E1/49']['profile'], 'QSFP28-100G')
+
+    def test_named_group_uses_key_not_nos_name_or_position(self):
+        ports = self.parser._parse_ports("""
+            "E1/8": {Group: "blue"},
+            PortGroups: map[string]wiringapi.SwitchProfilePortGroup{
+                "1": {Profile: "Other-10G"},
+                "blue": {NOSName: "1", Profile: "SFP28-25G"},
+            },
+        """)
+        self.assertEqual(ports['E1/8']['profile'], 'SFP28-25G')
+
+    def test_invalid_group_declarations_are_not_guessed(self):
+        from django.core.exceptions import ValidationError
+
+        entry = '"1": {Profile: "SFP28-25G"},'
+        for port, groups in [
+            ('Group: "2"', entry),
+            ('Group: "1" + suffix', entry),
+            ('Group: "1", Profile: "Other-10G"', entry),
+            ('Group: "1"', entry + entry),
+            ('Group: "1"', '"1": {Profile: "SFP28-25G" + suffix},'),
+            ('Group: "1"', '// ' + entry + '\n'),
+        ]:
+            with self.subTest(port=port, groups=groups), self.assertRaises(ValidationError):
+                self.parser._parse_ports(
+                    '"E1/1": {' + port + '}, PortGroups: map[string]wiringapi.SwitchProfilePortGroup{'
+                    + groups + '}, Other: map[string]Other{' + entry + '}'
+                )
+
+    def test_missing_speed_profile_rejected_before_import(self):
+        from django.core.exceptions import ValidationError
+
+        source = (self.sources / 'p_bcm_dell_s5248f_on.go').read_text()
+        broken = source.replace('Profile: "SFP28-25G"', 'Profile: "Missing-25G"', 1)
+        self.assertNotEqual(source, broken)
+        with self.assertRaisesRegex(ValidationError, 'Missing-25G'):
+            self.parser._parse_go_source(broken)

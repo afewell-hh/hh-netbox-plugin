@@ -2183,3 +2183,104 @@ class YAMLExportProfileCapabilityEndpointTestCase(YAMLExportTestBase):
     def test_genuinely_missing_profile_uses_documented_fallback(self):
         from netbox_hedgehog.services.yaml_generator import YAMLGenerator
         self.assertEqual(YAMLGenerator._load_port_capabilities('no-such-profile'), {})
+
+
+class GroupedSwitchExportTestCase(TestCase):
+    """DIET-818: verify imported templates, actual cables and native group speed fields."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command('load_diet_reference_data', stdout=StringIO())
+        cls.admin = User.objects.create_superuser(username='group-admin', password='test')
+
+    def test_all_grouped_templates_and_repeat_import(self):
+        for slug, total in [('dell-s5248f-on', 56), ('edgecore-dcs203', 58)]:
+            with self.subTest(slug=slug):
+                templates = InterfaceTemplate.objects.filter(device_type__slug=slug)
+                self.assertCountEqual(templates.values_list('name', flat=True),
+                                      [f'E1/{n}' for n in range(1, total + 1)])
+                self.assertEqual(templates.filter(type='25gbase-x-sfp28').count(), 48)
+                self.assertEqual(templates.filter(name__in=[f'E1/{n}' for n in range(1, 49)],
+                                                  type='25gbase-x-sfp28').count(), 48)
+                templates.filter(name='E1/1').update(description='site-specific')
+                before = list(templates.order_by('pk').values_list('pk', 'name', 'type', 'description'))
+                call_command('load_diet_reference_data', stdout=StringIO())
+                self.assertEqual(list(templates.order_by('pk').values_list('pk', 'name', 'type', 'description')),
+                                 before)
+
+    def _generate(self, slug):
+        self.client.force_login(self.admin)
+        plan = TopologyPlan.objects.create(name=slug, created_by=self.admin)
+        server = PlanServerClass.objects.create(
+            plan=plan, server_class_id='host', category=ServerClassCategoryChoices.INFRASTRUCTURE,
+            quantity=2, gpus_per_server=0, server_device_type=DeviceType.objects.get(slug='storage-server-200g'),
+        )
+        nic = PlanServerNIC.objects.create(
+            server_class=server, nic_id='nic-fe', module_type=ModuleType.objects.get(model='AOC-S25G6-M2S-O'),
+        )
+        leaf = PlanSwitchClass.objects.create(
+            plan=plan, switch_class_id='leaf', fabric_name='frontend', uplink_ports_per_switch=0,
+            hedgehog_role=HedgehogRoleChoices.SERVER_LEAF,
+            device_type_extension=DeviceTypeExtension.objects.get(device_type__slug=slug),
+        )
+        zone = SwitchPortZone.objects.create(
+            switch_class=leaf, zone_name='downlinks', zone_type=PortZoneTypeChoices.SERVER,
+            port_spec='1-2', breakout_option=BreakoutOption.objects.get(breakout_id='1x25g'),
+        )
+        PlanServerConnection.objects.create(
+            server_class=server, connection_id='frontend', nic=nic, port_index=0,
+            ports_per_connection=1, hedgehog_conn_type=ConnectionTypeChoices.UNBUNDLED,
+            distribution=ConnectionDistributionChoices.SAME_SWITCH, target_zone=zone, speed=25,
+        )
+        recalculate = reverse('plugins:netbox_hedgehog:topologyplan_recalculate', args=[plan.pk])
+        self.assertEqual(self.client.post(recalculate, follow=True).status_code, 200)
+        DeviceGenerator(plan).generate_all()
+        return plan, leaf
+
+    def _verify_export(self, slug):
+        plan, _ = self._generate(slug)
+        endpoints = []
+        for cable in Cable.objects.filter(custom_field_data__hedgehog_plan_id=str(plan.pk)):
+            a, = cable.a_terminations
+            b, = cable.b_terminations
+            endpoints.append((f'{a.device.name}/{a.name}', f'{b.device.name}/{b.name}'))
+        self.assertCountEqual(endpoints, [
+            ('host-001/nic-fe-port0', 'leaf-01/E1/1'), ('host-002/nic-fe-port0', 'leaf-01/E1/2'),
+        ])
+        response = self.client.get(reverse('plugins:netbox_hedgehog:topologyplan_export', args=[plan.pk]))
+        self.assertEqual(response.status_code, 200, response.content)
+        docs = [doc for doc in yaml.safe_load_all(response.content) if doc]
+        switch, = [doc['spec'] for doc in docs if doc['kind'] == 'Switch']
+        self.assertEqual(switch['profile'], slug)
+        self.assertEqual(switch.get('portGroupSpeeds'), {'1': '25G'})
+        self.assertNotIn('portSpeeds', switch)
+        self.assertNotIn('portBreakouts', switch)
+        links = [doc['spec']['unbundled']['link'] for doc in docs if doc['kind'] == 'Connection']
+        self.assertCountEqual([(link['server']['port'], link['switch']['port']) for link in links], endpoints)
+
+    def test_dell_http_export(self):
+        self._verify_export('dell-s5248f-on')
+
+    def test_edgecore_http_export(self):
+        self._verify_export('edgecore-dcs203')
+
+    def test_incompatible_zones_cannot_overwrite_group_speed(self):
+        from django.core.exceptions import ValidationError
+        from netbox_hedgehog.services.yaml_generator import YAMLGenerator
+
+        plan, leaf = self._generate('dell-s5248f-on')
+        other = SwitchPortZone.objects.create(
+            switch_class=leaf, zone_name='other', zone_type=PortZoneTypeChoices.SERVER,
+            port_spec='3', breakout_option=BreakoutOption.objects.get(breakout_id='1x10g'),
+        )
+        generator = YAMLGenerator(plan=plan)
+        with self.assertRaisesRegex(ValidationError, 'group 1'):
+            generator._generate_port_configuration(leaf)
+        other.port_spec = '5'
+        other.save()
+        self.assertEqual(generator._generate_port_configuration(leaf)['portGroupSpeeds'],
+                         {'1': '25G', '2': '10G'})
+        other.breakout_option = BreakoutOption.objects.get(breakout_id='4x25g')
+        other.save()
+        with self.assertRaisesRegex(ValidationError, 'speed-only'):
+            generator._generate_port_configuration(leaf)
