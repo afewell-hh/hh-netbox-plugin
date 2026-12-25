@@ -179,6 +179,14 @@ class FabricProfileGoParser:
         # Extract PortProfiles
         result["spec"]["port_profiles"] = self._parse_port_profiles(go_source)
 
+        for name, port in result["spec"]["ports"].items():
+            if "group" in port:
+                profile = result["spec"]["port_profiles"].get(port["profile"], {})
+                if "breakout" in profile or not profile.get("speed", {}).get("supported"):
+                    raise ValidationError(
+                        f"Invalid speed profile {port['profile']} for group {port['group']} on {name}"
+                    )
+
         # Extract Features (MCLAG, etc.)
         result["spec"]["features"] = self._parse_features(go_source)
 
@@ -186,6 +194,27 @@ class FabricProfileGoParser:
         self._validate_parsed_data(result)
 
         return result
+
+    @staticmethod
+    def _parse_port_groups(source: str) -> Dict[str, str]:
+        """Read the flat PortGroups literal only. Other maps may reuse its keys."""
+        start = re.search(r'\bPortGroups:\s*map\[string\]wiringapi\.SwitchProfilePortGroup\s*\{', source)
+        if not start:
+            return {}
+        groups = {}
+        offset = start.end()
+        entry = re.compile(r'\s*"([^"\\]+)"\s*:\s*\{([^{}]*)\}\s*(?:,|(?=\}))')
+        while not re.match(r'\s*\}', source[offset:]):
+            match = entry.match(source, offset)
+            if not match:
+                raise ValidationError("Unsupported PortGroups entry")
+            key, fields = match.groups()
+            profiles = re.findall(r'(?:^|,)\s*Profile:\s*"([^"\\]+)"(?=\s*(?:,|$))', fields)
+            if key in groups or len(profiles) != 1 or len(re.findall(r'\bProfile:', fields)) != 1:
+                raise ValidationError(f"Invalid or duplicate switch port group {key}")
+            groups[key] = profiles[0]
+            offset = match.end()
+        return groups
 
     def _parse_ports(self, go_source: str) -> Dict[str, Dict[str, Any]]:
         """
@@ -198,6 +227,12 @@ class FabricProfileGoParser:
             Dictionary of port name to port data: {"E1/1": {...}, "E1/2": {...}, ...}
         """
         ports = {}
+        # Ignore commented declarations while retaining quoted strings containing //.
+        go_source = re.sub(
+            r'("(?:[^"\\]|\\.)*")|//[^\n]*|/\*.*?\*/',
+            lambda match: match.group(1) or ' ', go_source, flags=re.DOTALL,
+        )
+        groups = self._parse_port_groups(go_source)
 
         # Simpler approach: just find all "E1/N": {...} patterns in the entire file
         # Since we only want E1/ ports, this avoids complex block extraction
@@ -237,6 +272,16 @@ class FabricProfileGoParser:
                 port_data["profile"] = profile_match.group(1) + (
                     NON_BREAKOUT_PORT_EXCEPTION_SUFFIX if profile_match.group(2) else ""
                 )
+
+            # A grouped port inherits its speed profile and retains the group key
+            # for Switch.spec.portGroupSpeeds. Do not guess from its label or NOS name.
+            if re.search(r'\bGroup:', port_content):
+                keys = re.findall(r'(?:^|,)\s*Group:\s*"([^"\\]+)"(?=\s*(?:,|$))', port_content)
+                if (len(keys) != 1 or keys[0] not in groups or re.search(r'\bProfile:', port_content)
+                        or len(re.findall(r'\bGroup:', port_content)) != 1):
+                    raise ValidationError(f"Invalid or unresolved group for switch port {port_key}")
+                port_data["group"] = keys[0]
+                port_data["profile"] = groups[keys[0]]
 
             ports[port_key] = port_data
 
@@ -537,8 +582,8 @@ class FabricProfileImporter:
     records from parsed fabric profile data.
 
     CRITICAL GUARDRAILS:
-    - Only fills missing/empty fields on existing DeviceTypeExtension
-    - Never overwrites non-empty values
+    - Fill missing fields on existing DeviceTypeExtension by default
+    - Opt-in repair extends only the matching legacy group speed policy
     - InterfaceTemplates: E1/x naming, data-plane ports only (skip management)
     - Breakouts: normalize to lowercase, create only if missing
     - native_speed: derive from primary data-plane port profile
@@ -763,6 +808,16 @@ class FabricProfileImporter:
         # Return sorted list for consistent ordering
         return sorted(breakout_modes)
 
+    @staticmethod
+    def grouped_speed_modes(spec: Dict[str, Any]) -> set[str]:
+        """DIET represents a selectable single-lane speed as a 1x mode."""
+        return {
+            f"1x{speed.lower()}"
+            for port in spec.get("ports", {}).values() if "group" in port
+            for speed in spec["port_profiles"][port["profile"]]["speed"]["supported"]
+            if re.fullmatch(r"[1-9][0-9]*[Gg]", speed)
+        }
+
     def parse_breakout_mode_name(self, mode_name: str) -> Dict[str, int]:
         """
         Parse breakout mode name to extract fields.
@@ -795,13 +850,15 @@ class FabricProfileImporter:
     def create_or_update_extension(
         self,
         device_type: DeviceType,
-        parsed_data: Dict[str, Any]
+        parsed_data: Dict[str, Any],
+        *,
+        repair_group_speeds: bool = False,
     ) -> DeviceTypeExtension:
         """
         Create or update DeviceTypeExtension with derived fields.
 
-        CRITICAL: Only updates fields that are currently empty/null/default.
-        Never overwrites existing non-empty values.
+        Fill empty fields only. An explicit upgrade may also extend the
+        exact original profile's generated policy with its grouped speeds.
 
         Args:
             device_type: NetBox DeviceType instance
@@ -833,8 +890,13 @@ class FabricProfileImporter:
         if profile_name and not ext.hedgehog_profile_name:
             ext.hedgehog_profile_name = profile_name
 
-        if not ext.supported_breakouts:  # Empty list
-            ext.supported_breakouts = supported_breakouts
+        # Never broaden an existing allow-list during normal bootstrap. The
+        # upgrade option only matches the previous importer's exact output.
+        if not ext.supported_breakouts or (
+            repair_group_speeds and profile_name and ext.hedgehog_profile_name == profile_name
+            and ext.supported_breakouts == supported_breakouts
+        ):
+            ext.supported_breakouts = sorted(set(supported_breakouts) | self.grouped_speed_modes(spec))
 
         if ext.native_speed is None:
             # native_speed field is IntegerField, cannot store decimal speeds accurately

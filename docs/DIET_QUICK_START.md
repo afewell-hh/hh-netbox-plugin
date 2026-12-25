@@ -18,7 +18,7 @@ must both be running. Paths beginning with `/` are relative to your NetBox
 site, which is <http://127.0.0.1:18814/> for the installation example.
 
 The switch profile comes from the installed catalog. If you started with
-the original December 24 release, follow the [upgrade instructions](../INSTALLATION.md#upgrade-from-the-original-december-24-topology-release)
+the original release or `.1`, follow the [upgrade instructions](../INSTALLATION.md#upgrades)
 to refresh the catalog before exporting wiring.
 
 Use the existing device types, switch extension, module type and breakout
@@ -183,6 +183,12 @@ device types, interface templates and module types you need. Use **Hedgehog**
 → **Device Type Extensions** to inspect a switch's roles and supported breakouts, and
 **Breakout Options** to check native speed, logical speed and lane count.
 Reuse existing entries. Each device type can have only one extension.
+On Dell S5248F-ON and Edgecore DCS203, E1/1 through E1/48 use shared
+speed settings. Dell groups four consecutive ports together and Edgecore
+groups twelve. Use one supported speed per group, for example `1x25g`
+for 25G. Export writes the speed under `spec.portGroupSpeeds` using the
+group ID. A split or conflicting speeds within a group prevent export.
+
 A custom switch needs a suitable Hedgehog profile for wiring export.
 A NIC module type needs interface templates for the ports you reference.
 

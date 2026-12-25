@@ -923,7 +923,8 @@ class YAMLGenerator:
         """
         Generate port configuration for a switch class using hhfab-compatible key format.
 
-        Keys are 'E1/<port>'. Each port goes to portBreakouts (breakout-capable, e.g.
+        Grouped ports use portGroupSpeeds keyed by the source group name.
+        Individual ports use 'E1/<port>' in portBreakouts (breakout-capable, e.g.
         '1x100G', '4x10G') or portSpeeds (speed-only, e.g. '100G') according to its
         capability in the bundled switch profile. Ports the profile does not resolve (or
         profiles that are not bundled) keep the legacy rule: breakouts whose source speed
@@ -937,7 +938,7 @@ class YAMLGenerator:
                 when None, the switch class's device type extension profile is used.
 
         Returns:
-            Dict with keys: portBreakouts, portSpeeds, portAutoNegs
+            Dict with keys: portBreakouts, portSpeeds, portGroupSpeeds, portAutoNegs
 
         Example output for fe-gpu-leaf (odd ports = 4x200G, even ports = 1x800G):
             {
@@ -955,6 +956,19 @@ class YAMLGenerator:
         zones = SwitchPortZone.objects.filter(switch_class=switch_class).order_by('priority')
 
         port_speeds = {}
+        group_speeds = {}
+
+        def set_speed(port, cap, speed):
+            group = cap.get('group')
+            if group is None:
+                port_speeds[f'E1/{port}'] = speed
+                return
+            previous = group_speeds.setdefault(group, speed)
+            if previous != speed:
+                raise ValidationError(
+                    f"Switch class {switch_class.switch_class_id}: port group {group} "
+                    f"cannot use both {previous} and {speed} (E1/{port})"
+                )
 
         profile_name = profile_name or switch_class.device_type_extension.hedgehog_profile_name
 
@@ -992,7 +1006,7 @@ class YAMLGenerator:
                             raise _speed_only_error(
                                 port, cap, f"cannot apply breakout '{bo.breakout_id}'"
                             )
-                        port_speeds[key] = requested
+                        set_speed(port, cap, requested)
                     elif cap and cap['kind'] == 'breakout':
                         # Resolved breakout-capable port: always portBreakouts, independent of
                         # the legacy numeric threshold (e.g. 4x10G, 1x50G).
@@ -1014,13 +1028,14 @@ class YAMLGenerator:
                             raise _speed_only_error(
                                 port, cap, f"native {speed_str} is not supported"
                             )
-                        port_speeds[f"E1/{port}"] = speed_str
+                        set_speed(port, cap, speed_str)
                     else:
                         port_breakouts[f"E1/{port}"] = f"1x{native_speed}G"
 
         return {
             'portBreakouts': port_breakouts,
             'portSpeeds': port_speeds,
+            'portGroupSpeeds': group_speeds,
             'portAutoNegs': {}
         }
 
@@ -1083,6 +1098,8 @@ class YAMLGenerator:
                         'kind': 'speed',
                         'supported': profile['speed']['supported'],
                     }
+                    if 'group' in port:
+                        caps[port_name]['group'] = port['group']
         except Exception as exc:
             raise ValidationError(
                 f"Cannot resolve port capabilities for profile '{profile_name}' from "
@@ -1279,6 +1296,8 @@ class YAMLGenerator:
                         spec['portBreakouts'] = port_config['portBreakouts']
                     if port_config['portSpeeds']:
                         spec['portSpeeds'] = port_config['portSpeeds']
+                    if port_config['portGroupSpeeds']:
+                        spec['portGroupSpeeds'] = port_config['portGroupSpeeds']
                     if port_config['portAutoNegs']:
                         spec['portAutoNegs'] = port_config['portAutoNegs']
                 except PlanSwitchClass.DoesNotExist:
