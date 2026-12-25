@@ -2234,6 +2234,8 @@ class GroupedSwitchExportTestCase(TestCase):
         )
         recalculate = reverse('plugins:netbox_hedgehog:topologyplan_recalculate', args=[plan.pk])
         self.assertEqual(self.client.post(recalculate, follow=True).status_code, 200)
+        leaf.refresh_from_db()
+        self.assertEqual(leaf.calculated_quantity, 1, 'expected one switch after 25G zone calculation')
         DeviceGenerator(plan).generate_all()
         return plan, leaf
 
@@ -2284,3 +2286,51 @@ class GroupedSwitchExportTestCase(TestCase):
         other.save()
         with self.assertRaisesRegex(ValidationError, 'speed-only'):
             generator._generate_port_configuration(leaf)
+
+    def test_upgrade_restores_grouped_bays_and_only_opted_in_stock_policy(self):
+        from pathlib import Path
+        from dcim.models import ModuleBayTemplate
+
+        slug = 'edgecore-dcs203'
+        ext = DeviceTypeExtension.objects.get(device_type__slug=slug)
+        old = ['1x100g', '1x40g', '4x10g', '4x25g']
+        self.assertEqual(ext.supported_breakouts, sorted(old + ['1x10g', '1x25g']))
+        ext.supported_breakouts = old
+        ext.save()
+        grouped = [f'E1/{n}' for n in range(1, 49)]
+        bays = ModuleBayTemplate.objects.filter(device_type=ext.device_type, name__in=grouped)
+        # Model an earlier install inside this rollback-only test transaction.
+        bays.delete()
+        self.assertFalse(bays.exists())
+
+        def refresh(**options):
+            call_command('import_fabric_profiles', profiles=slug, verbosity=2,
+                         source_dir=str(Path(__file__).resolve().parents[2] / 'fabric_profiles'),
+                         stdout=StringIO(), **options)
+            ext.refresh_from_db()
+
+        refresh()
+        self.assertEqual(ext.supported_breakouts, old)
+        self.assertCountEqual(bays.values_list('name', flat=True), grouped)
+        refresh(repair_group_speeds=True)
+        self.assertEqual(ext.supported_breakouts, sorted(old + ['1x10g', '1x25g']))
+        self._verify_export(slug)
+
+    def test_upgrade_preserves_restricted_policy_and_site_identity(self):
+        from pathlib import Path
+
+        slug = 'edgecore-dcs203'
+        ext = DeviceTypeExtension.objects.get(device_type__slug=slug)
+        for profile, policy in [
+            (slug, ['1x100g']),
+            ('site-edge', ['1x100g', '1x40g', '4x10g', '4x25g']),
+        ]:
+            ext.hedgehog_profile_name = profile
+            ext.supported_breakouts = policy
+            ext.save()
+            call_command('import_fabric_profiles', profiles=slug, verbosity=2, repair_group_speeds=True,
+                         source_dir=str(Path(__file__).resolve().parents[2] / 'fabric_profiles'),
+                         stdout=StringIO())
+            ext.refresh_from_db()
+            self.assertEqual(ext.hedgehog_profile_name, profile)
+            self.assertEqual(ext.supported_breakouts, policy)
