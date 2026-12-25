@@ -1,7 +1,7 @@
 # Install the DIET topology release
 
 This walkthrough starts **a new local NetBox lab** at <http://127.0.0.1:18814/>.
-It uses the [published source release](https://github.com/afewell-hh/hh-netbox-plugin/releases/tag/release-2026-12-24-diet-topology.1)
+It uses the [published source release](https://github.com/afewell-hh/hh-netbox-plugin/releases/tag/release-2026-12-24-diet-topology.2)
 and NetBox Docker at `7d6f00662c90c9294911182935d41a6e66f8896b` with
 `netboxcommunity/netbox:v4.4-3.4.2` (tested with NetBox 4.4.10).
 For an existing installation, read [Upgrades](#upgrades) first. Do not run this
@@ -21,7 +21,7 @@ directory. Stop if any command fails.
 docker compose version
 mkdir diet-lab
 cd diet-lab
-git clone --depth 1 --branch release-2026-12-24-diet-topology.1 \
+git clone --depth 1 --branch release-2026-12-24-diet-topology.2 \
   https://github.com/afewell-hh/hh-netbox-plugin.git
 git -C hh-netbox-plugin rev-parse HEAD
 git clone https://github.com/netbox-community/netbox-docker.git
@@ -30,8 +30,9 @@ git checkout --detach 7d6f00662c90c9294911182935d41a6e66f8896b
 ```
 
 Compare the plugin SHA with the commit linked from the release page.
-Use the tag ending in `.1`. The original December 24 release left the
-wiring profile name blank on imported switches.
+Use the tag ending in `.2`. The original December 24 release left switch
+profile names blank. The `.1` release repaired the names but missed 48
+grouped ports each on Dell S5248F-ON and Edgecore DCS203.
 Detached HEAD is expected. The earlier `v0.2.0` tag points elsewhere, even
 though the plugin reports version 0.2.0. Keep the complete checkout. PyPI,
 wheel and sdist installations are outside this guide.
@@ -189,7 +190,9 @@ work around a failed migration.
 On a fresh database, look for `Switch profiles imported: 20` in the web
 logs. These are 18 hardware profiles and two virtual profiles. The static
 management switch is separate. Bootstrap records the profile names needed
-for wiring export automatically. Use the Quick Start download to verify
+for wiring export automatically. In **Devices → Device Types**, check
+the interface templates for Dell S5248F-ON (56) and Edgecore DCS203 (58).
+On both, E1/1 through E1/48 should be 25G SFP28. Use the Quick Start download to verify
 the actual switch profile and ports. A repeat import can report zero new
 device types when the catalog already exists.
 
@@ -240,17 +243,23 @@ and exports. The local HTTP example does not cover production TLS, backups or
 access policy. Use scoped [NetBox permissions](docs/DIET_QUICK_START.md#permissions-summary)
 for regular users.
 
-### Upgrade from the original December 24 topology release
+### Upgrade from the original topology release or .1
 
-The correction changes the importer without changing the schema. A restart
+Both earlier releases need the same one-time catalog refresh. A restart
 can skip the migration hook on an up-to-date database. With jobs drained
 and the worker stopped, switch both services to the corrected source,
 start the web service and verify its health. From the Compose directory,
 re-import the bundled profiles once with the updated web container.
 
+The flag below also enables the 10G and 25G single-lane options required
+for Edgecore DCS203 calculation when its existing list exactly matches
+the old imported defaults. A deliberate restriction identical to those
+defaults is indistinguishable. Omit the flag if you want to retain that
+restriction. Other nonempty lists and custom profile names are preserved.
+
 ```bash
 docker compose exec -T netbox python manage.py import_fabric_profiles \
-  --source-dir /opt/netbox/netbox/netbox_hedgehog/fabric_profiles --verbosity 2
+  --source-dir /opt/netbox/netbox/netbox_hedgehog/fabric_profiles --repair-group-speeds --verbosity 2
 ```
 
 Check for 20 processed profiles and no import errors before starting the
@@ -259,5 +268,9 @@ also normalize model names and add missing templates and breakouts. It
 fills missing profile names and preserves populated names, including a
 previously configured DS5000. For custom profiles outside this catalog,
 repeat the import from their original trusted source. Reopen the plan and
-retry **Export YAML**. A missing profile name alone does not require
-regenerating or replacing inventory.
+retry **Export YAML**. No regeneration is needed solely for a missing name.
+
+On a standard `.1` catalog the refresh adds 96 interface templates. Check
+the two device types as described above. Existing device interfaces are
+separate from templates. Review existing inventory and any custom changes
+before planning updates. Do not replace deployed devices as an upgrade step.

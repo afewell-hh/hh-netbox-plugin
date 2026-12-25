@@ -582,8 +582,8 @@ class FabricProfileImporter:
     records from parsed fabric profile data.
 
     CRITICAL GUARDRAILS:
-    - Only fills missing/empty fields on existing DeviceTypeExtension
-    - Never overwrites non-empty values
+    - Fill missing fields on existing DeviceTypeExtension by default
+    - Opt-in repair extends only the matching legacy group speed policy
     - InterfaceTemplates: E1/x naming, data-plane ports only (skip management)
     - Breakouts: normalize to lowercase, create only if missing
     - native_speed: derive from primary data-plane port profile

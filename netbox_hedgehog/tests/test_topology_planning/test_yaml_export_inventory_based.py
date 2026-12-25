@@ -2190,6 +2190,11 @@ class GroupedSwitchExportTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls):
+        # --keepdb can retain pre-upgrade policy. Exercise the fresh fill path
+        # explicitly, then reconstruct the old non-empty policy in the upgrade test.
+        DeviceTypeExtension.objects.filter(
+            device_type__slug__in=['edgecore-dcs203', 'dell-s5248f-on']
+        ).update(supported_breakouts=[])
         call_command('load_diet_reference_data', stdout=StringIO())
         cls.admin = User.objects.create_superuser(username='group-admin', password='test')
 

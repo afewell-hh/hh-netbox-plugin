@@ -34,8 +34,8 @@ generation, updates and wiring and BOM downloads without a Kubernetes cluster.
 
 ## Installation
 
-The [DIET topology release](https://github.com/afewell-hh/hh-netbox-plugin/releases/tag/release-2026-12-24-diet-topology.1)
-uses source tag `release-2026-12-24-diet-topology.1`. Follow the
+The [DIET topology release](https://github.com/afewell-hh/hh-netbox-plugin/releases/tag/release-2026-12-24-diet-topology.2)
+uses source tag `release-2026-12-24-diet-topology.2`. Follow the
 [installation guide](INSTALLATION.md) for the pinned NetBox Docker checkout,
 shared web and worker image, migrations, login and verification. The earlier
 `v0.2.0` tag points to different code. The tested route uses a source checkout.
