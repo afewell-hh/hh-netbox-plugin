@@ -17,8 +17,9 @@ Sign in as your local lab administrator. For delegated access, see the
 must both be running. Paths beginning with `/` are relative to your NetBox
 site, which is <http://127.0.0.1:18814/> for the installation example.
 
-Have the lab administrator [prepare the switch profile](../INSTALLATION.md#prepare-the-example-switch-for-wiring-export)
-before starting. Otherwise wiring export fails even after a successful job.
+The switch profile comes from the installed catalog. If you started with
+the original December 24 release, follow the [upgrade instructions](../INSTALLATION.md#upgrade-from-the-original-december-24-topology-release)
+to refresh the catalog before exporting wiring.
 
 Use the existing device types, switch extension, module type and breakout
 below. If choices are missing, check access and the migration/bootstrap logs.

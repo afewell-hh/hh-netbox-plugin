@@ -827,6 +827,12 @@ class FabricProfileImporter:
         # Only update fields that are empty/null/default
         # This preserves user modifications
 
+        # Wiring export uses the source identity, including aliases, even when
+        # the local DeviceType has a different slug. Preserve site overrides.
+        profile_name = parsed_data.get("object_meta", {}).get("name")
+        if profile_name and not ext.hedgehog_profile_name:
+            ext.hedgehog_profile_name = profile_name
+
         if not ext.supported_breakouts:  # Empty list
             ext.supported_breakouts = supported_breakouts
 

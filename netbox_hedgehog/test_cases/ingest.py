@@ -386,7 +386,6 @@ def _ensure_reference_data(case: dict, reference_mode: str, raw_module_type_attr
             "supported_breakouts": item.get("supported_breakouts", []),
             "native_speed": item.get("native_speed"),
             "uplink_ports": item.get("uplink_ports"),
-            "hedgehog_profile_name": item.get("hedgehog_profile_name"),
             "notes": item.get("notes", ""),
         }
         if reference_mode == "require":
@@ -402,6 +401,9 @@ def _ensure_reference_data(case: dict, reference_mode: str, raw_module_type_attr
                 )
                 continue
         else:
+            # An omitted optional field must not erase an imported switch profile.
+            if "hedgehog_profile_name" in item:
+                defaults["hedgehog_profile_name"] = item["hedgehog_profile_name"]
             obj, _ = DeviceTypeExtension.objects.update_or_create(device_type=device_type, defaults=defaults)
         refs["device_type_extensions"][rid] = obj
 

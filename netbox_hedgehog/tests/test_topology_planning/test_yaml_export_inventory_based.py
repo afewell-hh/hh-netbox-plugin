@@ -9,12 +9,15 @@ Spec: docs/DIET-139-SPECIFICATION.md
 Architecture: docs/DIET-139-ARCHITECTURE.md
 """
 
+from io import StringIO
+
 import yaml
+from django.core.management import call_command
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 
-from dcim.models import Device, Interface, Cable, DeviceType, DeviceRole, Manufacturer, Site, InterfaceTemplate
+from dcim.models import Device, Interface, Cable, DeviceType, DeviceRole, Manufacturer, Site, InterfaceTemplate, ModuleType
 
 from netbox_hedgehog.models.topology_planning import (
     TopologyPlan,
@@ -41,6 +44,95 @@ from netbox_hedgehog.choices import (
 from netbox_hedgehog.services.device_generator import DeviceGenerator
 
 User = get_user_model()
+
+
+class ImportedSwitchExportTestCase(TestCase):
+    """DIET-816: exercise the installed catalog without case or browser fixtures."""
+
+    def test_bundled_catalog_supplies_export_profiles(self):
+        from .test_reference_data_bootstrap import REQUIRED_SWITCH_SLUGS
+
+        # Model a pre-fix install even when the test DB has already run post_migrate.
+        profiles = REQUIRED_SWITCH_SLUGS - {"celestica-es1000"}
+        extensions = DeviceTypeExtension.objects.filter(device_type__slug__in=profiles)
+        extensions.update(hedgehog_profile_name=None)
+        call_command("load_diet_reference_data", stdout=StringIO())
+        self.assertCountEqual(
+            extensions.values_list("device_type__slug", "hedgehog_profile_name"),
+            [(name, name) for name in profiles],
+        )
+        # The static management switch has no source profile.
+        management = DeviceTypeExtension.objects.get(device_type__slug="celestica-es1000")
+        self.assertFalse(management.hedgehog_profile_name)
+
+    def test_repeat_import_repairs_blanks_and_preserves_custom_profiles(self):
+        call_command("load_diet_reference_data", stdout=StringIO())
+        expected = {}
+        for slug, previous in (
+            ("celestica-ds5000", ""),
+            ("celestica-ds5000-clsp", None),
+            ("supermicro-sse-c4632sb", "site-specific-profile"),
+        ):
+            ext = DeviceTypeExtension.objects.get(device_type__slug=slug)
+            ext.hedgehog_profile_name = previous
+            ext.save()
+            expected[ext.pk] = previous or slug
+
+        for _ in range(2):
+            call_command("load_diet_reference_data", stdout=StringIO())
+            actual = DeviceTypeExtension.objects.filter(pk__in=expected)
+            self.assertEqual(dict(actual.values_list("pk", "hedgehog_profile_name")), expected)
+
+    def test_first_plan_exports_profile_and_actual_breakout_links(self):
+        call_command("load_diet_reference_data", stdout=StringIO())
+        user = User.objects.create_superuser(username="catalog-admin", password="test")
+        self.client.force_login(user)
+        plan = TopologyPlan.objects.create(name="First DIET lab", created_by=user)
+        server = PlanServerClass.objects.create(
+            plan=plan, server_class_id="lab-server", category=ServerClassCategoryChoices.INFRASTRUCTURE,
+            quantity=3, gpus_per_server=0, server_device_type=DeviceType.objects.get(slug="storage-server-200g"),
+        )
+        nic = PlanServerNIC.objects.create(
+            server_class=server, nic_id="nic-fe",
+            module_type=ModuleType.objects.get(manufacturer__name="Supermicro", model="GPU-NVDPU-BA3220-C"),
+        )
+        leaf = PlanSwitchClass.objects.create(
+            plan=plan, switch_class_id="lab-leaf", fabric_name="frontend", uplink_ports_per_switch=0,
+            hedgehog_role=HedgehogRoleChoices.SERVER_LEAF,
+            device_type_extension=DeviceTypeExtension.objects.get(device_type__slug="celestica-ds5000"),
+        )
+        zone = SwitchPortZone.objects.create(
+            switch_class=leaf, zone_name="downlinks", zone_type=PortZoneTypeChoices.SERVER,
+            port_spec="1-2", breakout_option=BreakoutOption.objects.get(breakout_id="4x200g"),
+        )
+        PlanServerConnection.objects.create(
+            server_class=server, connection_id="frontend", nic=nic, port_index=0,
+            ports_per_connection=1, hedgehog_conn_type=ConnectionTypeChoices.UNBUNDLED,
+            distribution=ConnectionDistributionChoices.SAME_SWITCH, target_zone=zone, speed=200,
+        )
+        recalculate = reverse("plugins:netbox_hedgehog:topologyplan_recalculate", args=[plan.pk])
+        self.assertEqual(self.client.post(recalculate, follow=True).status_code, 200)
+        leaf.refresh_from_db()
+        self.assertEqual(leaf.calculated_quantity, 1)
+        DeviceGenerator(plan).generate_all()
+        inventory = []
+        for cable in Cable.objects.filter(custom_field_data__hedgehog_plan_id=str(plan.pk)):
+            a, = cable.a_terminations
+            b, = cable.b_terminations
+            inventory.append((f"{a.device.name}/{a.name}", f"{b.device.name}/{b.name}"))
+        self.assertCountEqual(inventory, [
+            (f"lab-server-{i:03d}/nic-fe-port0", f"lab-leaf-01/E1/1/{i}") for i in range(1, 4)
+        ])
+
+        response = self.client.get(reverse("plugins:netbox_hedgehog:topologyplan_export", args=[plan.pk]))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIn("attachment", response["Content-Disposition"])
+        docs = [doc for doc in yaml.safe_load_all(response.content) if doc]
+        switches = [doc for doc in docs if doc["kind"] == "Switch"]
+        self.assertEqual([(s["metadata"]["name"], s["spec"]["profile"]) for s in switches],
+                         [("lab-leaf-01", "celestica-ds5000")])
+        links = [doc["spec"]["unbundled"]["link"] for doc in docs if doc["kind"] == "Connection"]
+        self.assertCountEqual([(link["server"]["port"], link["switch"]["port"]) for link in links], inventory)
 
 
 class YAMLExportTestBase(TestCase):
@@ -144,7 +236,6 @@ class YAMLExportTestBase(TestCase):
         )
 
         # Create NIC ModuleType for NIC modeling (DIET-173 Phase 5)
-        from dcim.models import ModuleType
         nvidia, _ = Manufacturer.objects.get_or_create(name='NVIDIA', defaults={'slug': 'nvidia'})
         cls.nic_module_type, created = ModuleType.objects.get_or_create(
             manufacturer=nvidia,

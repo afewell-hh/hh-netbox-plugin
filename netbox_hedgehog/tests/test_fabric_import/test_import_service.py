@@ -209,7 +209,10 @@ class FabricProfileImporterTestCase(TestCase):
 
         ext = self.importer.create_or_update_extension(device_type, parsed_data)
 
+        ext.refresh_from_db()
         self.assertEqual(ext.device_type, device_type)
+        # The local device slug is deliberately different from ObjectMeta.Name.
+        self.assertEqual(ext.hedgehog_profile_name, "celestica-ds5000")
         self.assertEqual(ext.native_speed, 800)
         # supported_breakouts is a JSONField list
         self.assertIsInstance(ext.supported_breakouts, list)

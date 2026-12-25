@@ -57,6 +57,25 @@ class YAMLCaseIngestionRedTestCase(TestCase):
 
         self.assertTrue(TopologyPlan.objects.filter(name="Plan upsert_case").exists())
 
+    def test_omitted_profile_keeps_existing_switch_identity(self):
+        from netbox_hedgehog.models.topology_planning import DeviceTypeExtension
+
+        ingest = self._import_ingest()
+        case = self._minimal_case("switch_profile")
+        extension = {"id": "leaf", "device_type": "switch", "hedgehog_profile_name": "site-profile"}
+        case["reference_data"] = {
+            "manufacturers": [{"id": "vendor", "name": "Profile Vendor", "slug": "profile-vendor"}],
+            "device_types": [{"id": "switch", "manufacturer": "vendor", "model": "Local Leaf"}],
+            "device_type_extensions": [extension],
+        }
+        ingest.apply_case(case)
+        ext = DeviceTypeExtension.objects.get(device_type__model="Local Leaf")
+        self.assertEqual(ext.hedgehog_profile_name, "site-profile")
+        del extension["hedgehog_profile_name"]
+        ingest.apply_case(case)
+        ext.refresh_from_db()
+        self.assertEqual(ext.hedgehog_profile_name, "site-profile")
+
     def test_apply_case_is_idempotent(self):
         ingest = self._import_ingest()
         case = self._minimal_case("idempotent_case")
