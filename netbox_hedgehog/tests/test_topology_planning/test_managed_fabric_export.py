@@ -1748,7 +1748,9 @@ class NativeDownloadTest(TestCase):
                 port_index=0, distribution='same-switch', target_zone=zone(leaf, 'server', '1', '4x200g'),
                 speed=200, port_type='data',
             )
-        assert not update_plan_calculations(cls.plan)['errors']
+        errors = update_plan_calculations(cls.plan)['errors']
+        if errors:
+            raise AssertionError(errors)
         DeviceGenerator(cls.plan).generate_all()
         cls.plan.refresh_from_db()
 
@@ -1866,6 +1868,7 @@ class NativeDownloadTest(TestCase):
         self.grant()
         for field, value, error in (
             ('b-fabric', 'amber', 'distinct Fabric'), ('a-scope', 'beta', 'scope'),
+            ('a-ipv4', 'abcdefghijkl', '11 characters'),
             ('a-domain', '', 'required'), ('b-domain', 'West!', 'lowercase'),
             ('b-subnet', '10.61.1.0/24', 'overlap'), ('b-ipv4', 'amber-ip', 'IPv4 namespace'),
             ('a-subnet', '10.61.1.1/16', 'IPv4 network'), ('a-subnet', '::/32', 'IPv4 network'),
@@ -1875,6 +1878,12 @@ class NativeDownloadTest(TestCase):
         ):
             with self.subTest(field=field, value=value):
                 self.refuse(error, **{field: value})
+
+    def test_download_passes_native_validation_without_an_extra_fabric(self):
+        from netbox_hedgehog.services import hhfab
+        self.grant()
+        success, stdout, stderr = hhfab.validate_yaml(self.download().decode())
+        self.assertTrue(success, stdout + stderr)
 
     def test_regeneration_requires_reopening_and_preserves_placement(self):
         self.grant()
@@ -1903,3 +1912,67 @@ class NativeDownloadTest(TestCase):
         Interface.objects.filter(pk=a.pk).update(name=b.name)
         self.assertIn(b'pilot-host-001/nic-a-port0', self.legacy()[0])
         self.refuse('endpoint')
+
+    def test_nic_intent_drift_even_when_snapshot_looks_current(self):
+        from netbox_hedgehog.models.topology_planning import PlanServerConnection
+        self.grant()
+        qs = PlanServerConnection.objects.filter(server_class__plan=self.plan)
+        a, b = qs.order_by('connection_id')
+        qs.filter(pk=a.pk).update(nic_id=b.nic_id)
+        qs.filter(pk=b.pk).update(nic_id=a.nic_id)
+        self.assertEqual(self.plan.generation_state.sync_display_state(), 'in_sync')
+        self.refuse('endpoint')
+
+    def test_cross_fabric_spine_cables_with_unchanged_totals(self):
+        from dcim.models import Cable
+        self.grant()
+        cables = Cable.objects.filter(custom_field_data__hedgehog_plan_id=str(self.plan.pk))
+        spines = {}
+        for cable in cables:
+            end, = cable.b_terminations
+            if end.device.name.endswith('-spine-01'):
+                spines[end.device.name] = (cable, end)
+        (one, a), (two, b) = sorted(spines.values(), key=lambda pair: pair[0].pk)
+        # Swap only the B ends. Keep the interface cable cache consistent
+        # with the actual termination records, without transient double use.
+        from dcim.models import CableTermination, Interface
+        first = CableTermination.objects.get(cable=one, cable_end='B')
+        second = CableTermination.objects.get(cable=two, cable_end='B')
+        for term, iface, target in ((first, a, two), (second, b, one)):
+            CableTermination.objects.filter(pk=term.pk).update(cable=target)
+            Interface.objects.filter(pk=iface.pk).update(cable=target)
+        self.assertEqual(cables.count(), 6)
+        for item, expected in ((one, b), (two, a)):
+            swapped = Cable.objects.get(pk=item.pk)
+            self.assertEqual(list(swapped.b_terminations), [expected])
+        self.refuse('endpoint')
+
+    def test_foreign_scope_and_missing_cable(self):
+        from dcim.models import Cable, Device
+        self.grant()
+        switch = Device.objects.get(name='alpha-spine-01')
+        original = switch.custom_field_data
+        Device.objects.filter(pk=switch.pk).update(custom_field_data={**original, 'hedgehog_fabric': 'beta'})
+        self.refuse('membership')
+        Device.objects.filter(pk=switch.pk).update(custom_field_data=original)
+        cable = Cable.objects.filter(custom_field_data__hedgehog_plan_id=str(self.plan.pk)).first()
+        Cable.objects.filter(pk=cable.pk).update(custom_field_data={})
+        self.refuse('endpoint')
+
+    def test_lane_metadata_must_agree_with_port_name(self):
+        from dcim.models import Interface
+        self.grant()
+        port = Interface.objects.get(device__name='alpha-leaf-01', name='E1/1/1')
+        port.custom_field_data['hedgehog_breakout_index'] = 2
+        port.save()
+        self.refuse('endpoint')
+
+    def test_refuse_unsupported_shape_on_direct_post(self):
+        self.grant()
+        self.plan.switch_classes.filter(fabric_name='alpha', hedgehog_role='spine').update(override_quantity=1)
+        state = self.plan.generation_state
+        from netbox_hedgehog.utils.snapshot_builder import build_plan_snapshot
+        state.snapshot = build_plan_snapshot(self.plan)
+        state.save()
+        self.assertNotContains(self.client.get(self.plan.get_absolute_url()), self.url)
+        self.refuse('two spines')
