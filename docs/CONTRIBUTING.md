@@ -81,10 +81,11 @@ already there. Routine documentation and workflow changes stay on the normal pat
    one writer, independent reviewer, permitted paths and environment, remaining
    allowance, holds and next checkpoint. A progress estimate prompts review.
    It cannot renew a spent attempt. Defer work that would not change the decision.
-3. **Predict before inspecting the change.** Give the reviewer the versioned
-   input and contract first. Record the expected identities or values and one
-   plausible wrong result a simpler check would miss. If the expected result
-   depends on an unsettled design choice, take that question to its owner.
+3. **Predict independently.** Give the reviewer only the versioned input and
+   contract first. The reviewer records their own prediction before seeing the
+   writer's answer or implementation. Include the expected identities or values
+   and one plausible wrong result a simpler check would miss. Take unsettled
+   design choices to their owner.
 4. **Follow the result.** The writer links the comparison to the source handoff.
    Trace it to the affected boundary and the operator's actual result. Preserve
    required UX and regression checks. Use the optional
@@ -96,7 +97,7 @@ already there. Routine documentation and workflow changes stay on the normal pat
    with a similar task if available. Keep, revise or drop these extra prompts
    after one task. Removing them changes no required review or test.
 
-For example, [the grouped-port correction](https://github.com/afewell-hh/hh-netbox-plugin/issues/818)
+Illustration only. [The grouped-port correction](https://github.com/afewell-hh/hh-netbox-plugin/issues/818)
 compared source port names with stored templates. In a test copy, replacing
 E1/1 with E1/99 on the same switch preserves a count. Comparing the expected
 and actual sets per switch exposes both the missing and unexpected port.

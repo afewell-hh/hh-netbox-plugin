@@ -28,9 +28,8 @@ body:
   - type: textarea
     id: comparison
     attributes:
-      label: Independent comparison
-      description: Link a versioned source or worked input. What should match, and what plausible mistake could pass a simpler check? Leave open for the reviewer if unknown.
-      placeholder: Compare named ports per switch. Replacing E1/1 with E1/99 can leave the count unchanged.
+      label: Source for independent comparison
+      description: Link the versioned input and contract if known. Wait until the reviewer records a prediction before sharing your answer.
   - type: textarea
     id: boundaries
     attributes:
