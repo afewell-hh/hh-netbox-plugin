@@ -60,17 +60,9 @@ jobs:
           }
           EOF
 
-      - name: Install hhfab (runner)
-        run: |
-          # Reuse the full DIET workflow's native validation toolchain.
-          curl -fsSL https://i.hhdev.io/oras | bash
-          # Pinned, not "latest" (issue #781 Finding E): the installer
-          # otherwise silently resolves whatever upstream currently
-          # publishes, so a passing CI run from last week proves nothing
-          # about this week's unpinned install. v0.52.3 is the version this
-          # workflow is actually exercised and passing against.
-          curl -fsSL https://i.hhdev.io/hhfab | TAG=v0.52.3 bash
-          echo "$HOME/.hedgehog/bin" >> "$GITHUB_PATH"
+      - name: Install verified ORAS and hhfab (runner)
+        working-directory: hh-netbox-plugin
+        run: bash scripts/install_diet_ci_tools.sh
 
       - name: Start NetBox and prove entrypoint migration completion
         run: |
@@ -104,9 +96,8 @@ jobs:
       - name: Copy hhfab into NetBox container
         run: |
           cd netbox-docker
-          HHFAB_PATH=$(which hhfab)
           CONTAINER=$(docker compose ps -q netbox)
-          docker cp "$HHFAB_PATH" "${CONTAINER}:/usr/local/bin/hhfab"
+          docker cp "${DIET_HHFAB:?}" "${CONTAINER}:/usr/local/bin/hhfab"
           docker compose exec -T netbox hhfab --version
 
       - name: Run DIET calculation and generation regression tier
@@ -141,7 +132,7 @@ jobs:
             netbox_hedgehog.tests.test_fabric_import.test_go_parser \
             netbox_hedgehog.tests.test_topology_planning.test_models_generation_state \
             --testrunner=netbox_hedgehog.tests.runner.DietTestRunner \
-            --verbosity=2 | tee diet-pr-regression.log
+            --verbosity=2 2>&1 | tee diet-pr-regression.log
 
       - name: Upload DIET test log
         if: always()
@@ -181,7 +172,9 @@ jobs:
   django-tests:
     name: Django Unit & Integration Tests (incl. hhfab gate)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # The .2 full run took ~192 minutes locally. Leave time to upload
+    # the partial log and diagnostics even if the test step times out.
+    timeout-minutes: 240
     if: github.event_name != 'pull_request'
 
     steps:
@@ -242,19 +235,9 @@ jobs:
           }
           EOF
 
-      - name: Install hhfab (runner)
-        run: |
-          # hhfab's installer requires oras. The historical scheduled failures
-          # stopped here before NetBox or any DIET test could run.
-          curl -fsSL https://i.hhdev.io/oras | bash
-          # hhfab is required for ExportHHFabValidationGateTestCase (DIET-228).
-          # Pinned, not "latest" (issue #781 Finding E): the installer
-          # otherwise silently resolves whatever upstream currently
-          # publishes, so a passing CI run from last week proves nothing
-          # about this week's unpinned install. v0.52.3 is the version this
-          # workflow is actually exercised and passing against.
-          curl -fsSL https://i.hhdev.io/hhfab | TAG=v0.52.3 bash
-          echo "$HOME/.hedgehog/bin" >> "$GITHUB_PATH"
+      - name: Install verified ORAS and hhfab (runner)
+        working-directory: hh-netbox-plugin
+        run: bash scripts/install_diet_ci_tools.sh
 
       - name: Start NetBox and prove entrypoint migration completion
         run: |
@@ -285,9 +268,8 @@ jobs:
       - name: Copy hhfab into NetBox container
         run: |
           cd netbox-docker
-          HHFAB_PATH=$(which hhfab)
           CONTAINER=$(docker compose ps -q netbox)
-          docker cp "$HHFAB_PATH" "${CONTAINER}:/usr/local/bin/hhfab"
+          docker cp "${DIET_HHFAB:?}" "${CONTAINER}:/usr/local/bin/hhfab"
           docker compose exec -T netbox hhfab --version
 
       - name: Load DIET reference data
@@ -301,6 +283,7 @@ jobs:
           docker compose exec -T netbox python manage.py apply_diet_test_case --all --dry-run --verbose
 
       - name: Run Django tests (includes completeness + hhfab gate)
+        timeout-minutes: 220
         run: |
           set -o pipefail
           # ExportCompletenessRegressionTestCase enforces completeness contracts (no hhfab required).
@@ -411,17 +394,9 @@ jobs:
           }
           EOF
 
-      - name: Install hhfab (runner)
-        run: |
-          # hhfab's installer requires oras.
-          curl -fsSL https://i.hhdev.io/oras | bash
-          # Pinned, not "latest" (issue #781 Finding E): the installer
-          # otherwise silently resolves whatever upstream currently
-          # publishes, so a passing CI run from last week proves nothing
-          # about this week's unpinned install. v0.52.3 is the version this
-          # workflow is actually exercised and passing against.
-          curl -fsSL https://i.hhdev.io/hhfab | TAG=v0.52.3 bash
-          echo "$HOME/.hedgehog/bin" >> "$GITHUB_PATH"
+      - name: Install verified ORAS and hhfab (runner)
+        working-directory: hh-netbox-plugin
+        run: bash scripts/install_diet_ci_tools.sh
 
       - name: Start NetBox and prove entrypoint migration completion
         run: |
@@ -452,9 +427,8 @@ jobs:
       - name: Copy hhfab into NetBox container
         run: |
           cd netbox-docker
-          HHFAB_PATH=$(which hhfab)
           CONTAINER=$(docker compose ps -q netbox)
-          docker cp "$HHFAB_PATH" "${CONTAINER}:/usr/local/bin/hhfab"
+          docker cp "${DIET_HHFAB:?}" "${CONTAINER}:/usr/local/bin/hhfab"
           docker compose exec -T netbox hhfab --version
 
       - name: Seed DIET reference data
@@ -600,9 +574,24 @@ jobs:
           if [ -f native-pipeline.log ]; then
             cp native-pipeline.log 128gpu-native/pipeline.log
           fi
-          docker compose cp netbox:/tmp/128gpu-wiring.yaml ./128gpu-native/128gpu-gate-full.yaml
-          if docker compose exec -T netbox test -d /tmp/128gpu-native; then
+          # A failed bootstrap may have produced neither a container nor
+          # exports. Preserve available evidence without masking that failure.
+          echo "Job before collection: ${{ job.status }}" > 128gpu-native/status.txt
+          if [[ "${{ job.status }}" == success ]]; then
+            docker compose cp netbox:/tmp/128gpu-wiring.yaml ./128gpu-native/128gpu-gate-full.yaml
             docker compose cp netbox:/tmp/128gpu-native/. ./128gpu-native/
+            test -s 128gpu-native/128gpu-gate-full.yaml
+            test -s 128gpu-native/128gpu-full.yaml
+            test -s 128gpu-native/128gpu-frontend.yaml
+            test -s 128gpu-native/128gpu-backend.yaml
+            test -s 128gpu-native/pipeline.log
+          elif [[ -n "$(docker compose ps -q netbox)" ]]; then
+            if docker compose exec -T netbox test -s /tmp/128gpu-wiring.yaml; then
+              docker compose cp netbox:/tmp/128gpu-wiring.yaml ./128gpu-native/128gpu-gate-full.yaml
+            fi
+            if docker compose exec -T netbox test -d /tmp/128gpu-native; then
+              docker compose cp netbox:/tmp/128gpu-native/. ./128gpu-native/
+            fi
           fi
 
       - name: Upload explicit native test inputs and exports

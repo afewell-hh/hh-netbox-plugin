@@ -4,9 +4,8 @@ name: Documentation Policy Guard
 # See AGENTS.md "File Organization" section for policy details
 
 on:
+  # Report on every PR so a required check never waits for a filtered run.
   pull_request:
-    paths:
-      - '**.md'
 
 jobs:
   check-doc-policy:
