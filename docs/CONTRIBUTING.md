@@ -63,6 +63,69 @@ task owns, which existing evidence still applies, and what must be demonstrated 
 Point workers at that comment and the relevant source; do not require reconstruction
 from the full thread.
 
+### DIET output pilot
+
+For one lead-selected change to calculation, generated inventory or export, try
+the following in the existing handoff. Skip the extra prompts if the evidence is
+already there. Routine documentation and workflow changes stay on the normal path.
+
+1. **Find the work.** Start at the assigned issue and the current-state comment
+   in the program thread. Check open and closed issues, PRs, active writers and
+   shared paths. Reconcile the released tag, current base and local changes.
+   Join the same outcome. For genuinely new work the optional
+   [issue form](../.github/ISSUE_TEMPLATE/diet-output.yml) applies the existing
+   `task` label. The lead can mark active work `in-progress`, `blocked` or
+   `ready-for-review`, replacing the previous state label. If no assignment
+   is clear, report the gap to the lead before writing.
+2. **Name the decision.** The lead links the accepted contract, user journey,
+   one writer, independent reviewer, permitted paths and environment, remaining
+   allowance, holds and next checkpoint. A progress estimate prompts review.
+   It cannot renew a spent attempt. Defer work that would not change the decision.
+3. **Predict before inspecting the change.** Give the reviewer the versioned
+   input and contract first. Record the expected identities or values and one
+   plausible wrong result a simpler check would miss. If the expected result
+   depends on an unsettled design choice, take that question to its owner.
+4. **Follow the result.** The writer links the comparison to the source handoff.
+   Trace it to the affected boundary and the operator's actual result. Preserve
+   required UX and regression checks. Use the optional
+   [PR prompts](../.github/PULL_REQUEST_TEMPLATE/diet-output.md) by appending
+   `&template=diet-output.md` to a compare URL ending in `?expand=1`, or link
+   the same evidence directly. Reuse an authorized run when it covers the claim.
+5. **Decide once.** The lead records the checked revision, confirmed misses,
+   corrections, review effort, repeats and next owner at acceptance. Compare
+   with a similar task if available. Keep, revise or drop these extra prompts
+   after one task. Removing them changes no required review or test.
+
+For example, [the grouped-port correction](https://github.com/afewell-hh/hh-netbox-plugin/issues/818)
+compared source port names with stored templates. In a test copy, replacing
+E1/1 with E1/99 on the same switch preserves a count. Comparing the expected
+and actual sets per switch exposes both the missing and unexpected port.
+Trace an affected connection through the worker to the downloaded wiring.
+Two installs can agree while both omit the same port.
+
+#### Ask one specialist a question
+
+Use one of these requests in the assigned thread when it changes the decision.
+An authorized lead can ask locally or prefix a new comment with the Claude
+mention using the existing integration. Keep mentions out of intake, examples
+and status updates. The lead selects the role in the request. The workflow
+looks for a mention and does not enforce role boundaries.
+
+- **Planner** — Which dependency blocks the next operator result? Name one task to defer.
+- **Acceptance reviewer** — From the original inputs alone, which identities should
+  match? Give a counterexample and the comparison that would expose it.
+- **CI diagnostician** — Which required assertion actually ran on this head?
+  Identify the first failed prerequisite and the evidence still missing.
+
+Include the issue, revision, permitted inputs and stopping point. Request one
+read-only reply with sources and gaps. No implied reruns, edits or adoption.
+Check for an actual response before assigning more work. Record which model
+authored the change. Inspect Claude and Codex responses for the exact revision.
+Reuse an independent different-model review if it covers all acceptance criteria.
+A green job can skip review, and a setup failure leaves the product assertion
+untested. Record both separately. The lead resolves missing evidence under the
+existing gates before integration.
+
 ### Parallel work
 This codebase has real coupling: topology calculation, device/interface/cable
 generation, and wiring/BOM export read each other's output, so splitting one coupled
