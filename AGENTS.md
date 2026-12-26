@@ -9,6 +9,9 @@ Entry point for AI agents working on hh-netbox-plugin.
   [#661](https://github.com/afewell-hh/hh-netbox-plugin/issues/661) and
   [#662](https://github.com/afewell-hh/hh-netbox-plugin/issues/662). The issue thread wins over
   stale docs or tests.
+- Before claiming work, find the lead's current-state comment on the assigned thread
+  and check for overlapping writers. For a lead-selected output change, follow the
+  [optional DIET pilot](docs/CONTRIBUTING.md#diet-output-pilot) in that same thread.
 - Documentation index: [docs/README.md](docs/README.md).
 
 Always applicable:

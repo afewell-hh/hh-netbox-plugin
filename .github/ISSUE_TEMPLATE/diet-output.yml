@@ -1,0 +1,37 @@
+name: DIET output pilot
+description: Propose one check for a calculated, stored or exported result. Reuse an existing task first.
+title: "[DIET] "
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search open and closed issues and PRs for the same outcome and shared files first.
+        For existing work add the missing details there. Use this optional form for new work only.
+        See the [program](https://github.com/afewell-hh/hh-netbox-plugin/issues/617)
+        and [pilot guide](https://github.com/afewell-hh/hh-netbox-plugin/blob/main/docs/CONTRIBUTING.md#diet-output-pilot).
+        This is public. Omit private data, credentials and agent mentions. Filing grants no work.
+  - type: input
+    id: parent
+    attributes:
+      label: Parent and decision
+      description: Link the current task or program decision. Say what this unblocks.
+    validations:
+      required: true
+  - type: textarea
+    id: journey
+    attributes:
+      label: Operator result
+      description: What should a user see or download? Include one behavior that must keep working.
+    validations:
+      required: true
+  - type: textarea
+    id: comparison
+    attributes:
+      label: Source for independent comparison
+      description: Link the versioned input and contract if known. Wait until the reviewer records a prediction before sharing your answer.
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Scope and holds
+      description: List affected paths, competing work and limits if known. The lead confirms ownership, environment and allowance before assignment.
