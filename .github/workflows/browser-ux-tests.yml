@@ -9,6 +9,8 @@ on:
 
 jobs:
   browser-tests:
+    # Only the PR run may satisfy the browser-tests merge check.
+    name: ${{ github.event_name == 'pull_request' && 'browser-tests' || format('browser-tests-{0}', github.event_name) }}
     runs-on: ubuntu-latest
 
     steps:
