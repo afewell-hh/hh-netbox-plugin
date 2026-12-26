@@ -174,7 +174,7 @@ jobs:
     runs-on: ubuntu-latest
     # The .2 full run took ~192 minutes locally. Leave time to upload
     # the partial log and diagnostics even if the test step times out.
-    timeout-minutes: 240
+    timeout-minutes: 265
     if: github.event_name != 'pull_request'
 
     steps:
