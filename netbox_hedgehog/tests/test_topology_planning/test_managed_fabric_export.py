@@ -1699,3 +1699,207 @@ class MCLAGTypingGuardTestCase(ManagedFabricTestBase):
         result = generator._get_switch_redundancy_type(device)
         self.assertEqual(result, '',
             "_get_switch_redundancy_type must return '' when plan is None")
+
+
+class NativeDownloadTest(TestCase):
+    """Real #823 design, generation, permission backend and HTTP responses."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from django.core.management import call_command
+        from dcim.models import ModuleType
+        from netbox_hedgehog.models.topology_planning import (
+            PlanServerClass, PlanServerNIC, PlanServerConnection,
+        )
+        from netbox_hedgehog.utils.topology_calculations import update_plan_calculations
+
+        call_command('load_diet_reference_data', stdout=io.StringIO())
+        cls.user = User.objects.create_user(username='native-operator')
+        cls.plan = TopologyPlan.objects.create(name='Two named fabrics', created_by=cls.user)
+        host = PlanServerClass.objects.create(
+            plan=cls.plan, server_class_id='pilot-host', quantity=1, category='infrastructure',
+            server_device_type=DeviceType.objects.get(slug='storage-server-200g'),
+        )
+        profile = DeviceTypeExtension.objects.get(device_type__slug='celestica-ds5000')
+        module = ModuleType.objects.get(model='GPU-NVDPU-BA3220-C')
+
+        def zone(switch, kind, ports, mode='1x800g'):
+            return SwitchPortZone.objects.create(
+                switch_class=switch, zone_name=kind, zone_type=kind, port_spec=ports,
+                breakout_option=BreakoutOption.objects.get(breakout_id=mode),
+            )
+
+        for scope, card in [('alpha', 'nic-b'), ('beta', 'nic-a')]:
+            common = dict(plan=cls.plan, fabric_name=scope, fabric_class='managed',
+                          topology_mode='spine-leaf', device_type_extension=profile)
+            leaf = PlanSwitchClass.objects.create(
+                **common, switch_class_id=scope + '-leaf', hedgehog_role='server-leaf',
+                uplink_ports_per_switch=2,
+            )
+            spine = PlanSwitchClass.objects.create(
+                **common, switch_class_id=scope + '-spine', hedgehog_role='spine',
+                uplink_ports_per_switch=0,
+            )
+            zone(leaf, 'uplink', '2-3')
+            zone(spine, 'fabric', '1')
+            nic = PlanServerNIC.objects.create(server_class=host, nic_id=card, module_type=module)
+            PlanServerConnection.objects.create(
+                server_class=host, connection_id=scope, nic=nic, ports_per_connection=1,
+                port_index=0, distribution='same-switch', target_zone=zone(leaf, 'server', '1', '4x200g'),
+                speed=200, port_type='data',
+            )
+        assert not update_plan_calculations(cls.plan)['errors']
+        DeviceGenerator(cls.plan).generate_all()
+        cls.plan.refresh_from_db()
+
+    def setUp(self):
+        self.url = reverse('plugins:netbox_hedgehog:topologyplan_native_export', args=[self.plan.pk])
+        self.client.force_login(self.user)
+        self.data = {
+            'generation': self.plan.generation_state.pk, 'vlan': 'lab-vlans',
+            'start': 1100, 'end': 1199,
+            'a-scope': 'alpha', 'a-fabric': 'amber', 'a-domain': 'east',
+            'a-leaf_start': 65101, 'a-leaf_end': 65110, 'a-spine': 65111, 'a-gateway': 65112,
+            'a-ipv4': 'amber-ip', 'a-subnet': '10.61.0.0/16',
+            'b-scope': 'beta', 'b-fabric': 'indigo', 'b-domain': 'west',
+            'b-leaf_start': 65201, 'b-leaf_end': 65210, 'b-spine': 65211, 'b-gateway': 65212,
+            'b-ipv4': 'indigo-ip', 'b-subnet': '10.62.0.0/16',
+        }
+
+    def grant(self, actions=('view', 'change'), plan=None):
+        from django.contrib.contenttypes.models import ContentType
+        from users.models import ObjectPermission
+        perm = ObjectPermission.objects.create(
+            name='Native ' + str(actions), actions=list(actions), constraints={'pk': (plan or self.plan).pk},
+        )
+        perm.object_types.add(ContentType.objects.get_for_model(TopologyPlan))
+        perm.users.add(self.user)
+
+    def test_permission_before_form_or_download(self):
+        for access in ('none', 'view', 'other'):
+            with self.subTest(access=access):
+                if access == 'view':
+                    self.grant(['view'])
+                    self.assertNotContains(self.client.get(self.plan.get_absolute_url()), self.url)
+                if access == 'other':
+                    self.grant(['change'], TopologyPlan.objects.create(name='Other'))
+                for response in (self.client.get(self.url), self.client.post(self.url, self.data)):
+                    self.assertEqual(response.status_code, 403)
+                    self.assertNotIn('Content-Disposition', response)
+
+    def legacy(self):
+        url = reverse('plugins:netbox_hedgehog:topologyplan_export', args=[self.plan.pk])
+        response = self.client.get(url)
+        self.assertEqual(response['Content-Type'], 'application/zip')
+        with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+            self.assertCountEqual(archive.namelist(), ['two-named-fabrics-alpha.yaml',
+                                                        'two-named-fabrics-beta.yaml'])
+            return [archive.read(name) for name in sorted(archive.namelist())]
+
+    def download(self):
+        response = self.client.post(self.url, self.data)
+        self.assertEqual(response.status_code, 200, response.content[-1800:])
+        self.assertIn('text/yaml', response['Content-Type'])
+        self.assertIn('attachment; filename="two-named-fabrics-native.yaml"', response['Content-Disposition'])
+        return response.content
+
+    def test_native_membership_and_legacy_download(self):
+        self.grant()
+        before = self.legacy()
+        self.assertContains(self.client.get(self.plan.get_absolute_url()), self.url)
+        page = self.client.get(self.url)
+        self.assertTemplateUsed(page, 'netbox_hedgehog/topology_planning/native_export.html')
+        for key in self.data:
+            self.assertContains(page, f'name="{key}"')
+        for scope in ('alpha', 'beta'):
+            self.assertContains(page, scope)
+        docs = list(yaml.safe_load_all(self.download()))
+        self.assertEqual(len(docs), 18)
+        resources = {(d['kind'], d['metadata']['name']): d['spec'] for d in docs}
+        self.assertEqual(len(resources), 18)
+        self.assertTrue(all(d['metadata']['namespace'] == 'default' for d in docs))
+        self.assertEqual(resources['Server', 'pilot-host-001'], {})
+        self.assertEqual(resources['VLANNamespace', 'lab-vlans'], {'ranges': [{'from': 1100, 'to': 1199}]})
+        expected = []
+        for scope, fabric, domain, base, subnet, nic in (
+            ('alpha', 'amber', 'east', 65100, '10.61.0.0/16', 'nic-b'),
+            ('beta', 'indigo', 'west', 65200, '10.62.0.0/16', 'nic-a'),
+        ):
+            self.assertEqual(resources['Fabric', fabric], {
+                'leafASNStart': base + 1, 'leafASNEnd': base + 10,
+                'domains': {domain: {'spineASN': base + 11, 'gatewayASN': base + 12}},
+            })
+            self.assertEqual(resources['IPv4Namespace', fabric + '-ip'],
+                             {'topology': {'fabric': fabric}, 'subnets': [subnet]})
+            leaf = scope + '-leaf-01'
+            for name in (leaf, scope + '-spine-01', scope + '-spine-02'):
+                sw = resources['Switch', name]
+                self.assertEqual(sw['topology'], {'fabric': fabric, 'domains': [domain]})
+                self.assertEqual(sw['profile'], 'celestica-ds5000')
+                self.assertEqual(sw['vlanNamespaces'], ['lab-vlans'])
+            self.assertEqual(resources['Switch', leaf]['portBreakouts']['E1/1'].lower(), '4x200g')
+            expected.extend([
+                (fabric, 'pilot-host-001/' + nic + '-port0', leaf + '/E1/1/1'),
+                (fabric, leaf + '/E1/2', scope + '-spine-01/E1/1'),
+                (fabric, leaf + '/E1/3', scope + '-spine-02/E1/1'),
+            ])
+        actual = []
+        for (kind, name), spec in resources.items():
+            if kind == 'Connection':
+                fabric = spec['topology']['fabric']
+                if 'fabric' in spec:
+                    link, = spec['fabric']['links']
+                    actual.append((fabric, link['leaf']['port'], link['spine']['port']))
+                else:
+                    link = spec['unbundled']['link']
+                    actual.append((fabric, link['server']['port'], link['switch']['port']))
+        self.assertCountEqual(actual, expected)
+        self.assertEqual(self.legacy(), before)
+        self.assertNotContains(self.client.get(self.url), 'indigo')
+
+    def refuse(self, message, **changes):
+        response = self.client.post(self.url, {**self.data, **changes})
+        self.assertNotIn('Content-Disposition', response)
+        self.assertContains(response, message, status_code=400)
+
+    def test_invalid_target_context(self):
+        self.grant()
+        for field, value, error in (
+            ('b-fabric', 'amber', 'distinct Fabric'), ('a-scope', 'beta', 'scope'),
+            ('a-domain', '', 'required'), ('b-domain', 'West!', 'lowercase'),
+            ('b-subnet', '10.61.1.0/24', 'overlap'), ('b-ipv4', 'amber-ip', 'IPv4 namespace'),
+            ('a-subnet', '10.61.1.1/16', 'IPv4 network'), ('a-subnet', '::/32', 'IPv4 network'),
+            ('b-leaf_start', 65112, 'ASN'), ('a-gateway', 65111, 'ASN'),
+            ('b-spine', 65203, 'ASN'), ('a-leaf_end', 65100, 'ASN'),
+            ('end', 1099, 'VLAN'), ('b-fabric', ['other', 'indigo'], 'duplicate'),
+        ):
+            with self.subTest(field=field, value=value):
+                self.refuse(error, **{field: value})
+
+    def test_regeneration_requires_reopening_and_preserves_placement(self):
+        self.grant()
+        original = self.download()
+        DeviceGenerator(self.plan).generate_all()
+        self.plan.refresh_from_db()
+        self.refuse('Reopen')
+        self.data['generation'] = self.plan.generation_state.pk
+        self.assertEqual(self.download(), original)
+
+    def test_stale_plan_and_incomplete_generation(self):
+        self.grant()
+        self.plan.server_classes.update(quantity=2)
+        self.refuse('out of sync')
+        GenerationState.objects.filter(plan=self.plan).update(status='queued')
+        self.refuse('generation')
+
+    def test_equal_count_nic_swap_rejected(self):
+        from dcim.models import Interface
+        self.grant()
+        # The regular exporter follows inventory. A swap preserves all counts.
+        a = Interface.objects.get(device__name='pilot-host-001', name='nic-a-port0')
+        b = Interface.objects.get(device__name='pilot-host-001', name='nic-b-port0')
+        Interface.objects.filter(pk=a.pk).update(name='temporary')
+        Interface.objects.filter(pk=b.pk).update(name=a.name)
+        Interface.objects.filter(pk=a.pk).update(name=b.name)
+        self.assertIn(b'pilot-host-001/nic-a-port0', self.legacy()[0])
+        self.refuse('endpoint')
