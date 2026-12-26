@@ -196,14 +196,13 @@ jobs:
           cd netbox-docker
           echo 'VERSION=v4.4-3.4.2' > .env
 
-          # Mount the repository outside NetBox's Python package directory.
-          # Mounting only netbox_hedgehog inside the package shadows the plugin
-          # package and prevents normal plugin discovery.
+          # The RA workflow tests also need the checkout's executable scripts.
           cat > docker-compose.override.yml << 'EOF'
           services:
             netbox:
               volumes:
                 - ../hh-netbox-plugin/netbox_hedgehog:/opt/netbox/netbox/netbox_hedgehog:ro
+                - ../hh-netbox-plugin/scripts:/opt/netbox/netbox/netbox_hedgehog_scripts:ro
           EOF
 
           # Create Dockerfile-Plugins
@@ -272,6 +271,15 @@ jobs:
           docker cp "${DIET_HHFAB:?}" "${CONTAINER}:/usr/local/bin/hhfab"
           docker compose exec -T netbox hhfab --version
 
+      - name: Verify RA workflow test prerequisites
+        working-directory: netbox-docker
+        run: |
+          docker compose exec -T netbox sh -ec '
+            cd /opt/netbox/netbox/netbox_hedgehog_scripts
+            for script in publish_ra_assets.sh verify_ra_artifacts.sh run_ra_pipeline.sh; do
+              test -f "$script" && test -x "$script" || { echo "Missing or non-executable $script" >&2; exit 1; }
+            done'
+
       - name: Load DIET reference data
         run: |
           cd netbox-docker
@@ -296,6 +304,22 @@ jobs:
             netbox_hedgehog.tests.test_topology_planning \
             --testrunner=netbox_hedgehog.tests.runner.DietTestRunner \
             --verbosity=2 2>&1 | tee diet-full-regression.log
+
+      - name: Require a complete sequential result without skips
+        working-directory: netbox-docker
+        run: |
+          # unittest exits zero even when an entire contract suite was skipped.
+          python3 - <<'PYTHON'
+          import re
+          from pathlib import Path
+
+          log = Path("diet-full-regression.log").read_text()
+          selected = re.findall(r"^Found ([1-9][0-9]*) test\(s\)\.$", log, re.M)
+          passed = re.findall(r"^Ran ([1-9][0-9]*) tests in [0-9.]+s\n\nOK$", log, re.M)
+          if len(selected) != 1 or passed != selected or re.search(r"\.\.\. skipped ", log):
+              raise SystemExit("Incomplete DIET result. Inspect the full test log.")
+          print(f"All {passed[0]} selected tests completed without skips.")
+          PYTHON
 
       - name: Upload full DIET test log
         if: always()
