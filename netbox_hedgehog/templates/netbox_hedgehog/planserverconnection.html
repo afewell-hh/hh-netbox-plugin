@@ -23,6 +23,14 @@
             </td>
           </tr>
           <tr>
+            <th scope="row">Rack policy</th>
+            <td>{{ object.get_rack_policy_display }}</td>
+          </tr>
+          <tr>
+            <th scope="row">Fabric</th>
+            <td>{{ object.target_zone.switch_class.fabric_name }}</td>
+          </tr>
+          <tr>
             <th scope="row">Target Zone</th>
             <td>
               <a href="{% url 'plugins:netbox_hedgehog:switchportzone' pk=object.target_zone.pk %}">

@@ -177,6 +177,21 @@ Expect 4 servers, 1 switch, 4 NICs and the same first three links plus
 `lab-server-004/nic-fe-port0` to `lab-leaf-01/E1/1/4`. The **Regenerate
 Devices** action on an unchanged plan carries the same replacement warning.
 
+### Draft a management connection for each occupied rack
+
+Leave **Rack policy** at **Existing distribution** for this walkthrough.
+On a positioned server class with a defined rack density, choose **Add Connection**
+and select the management NIC and IPMI port. Check the target zone, fabric,
+topology and port range. Choose **One switch in each occupied rack** only for
+a dedicated, unbundled management connection to a managed spine-leaf OOB
+zone. Other connections on the same servers keep their own distribution.
+
+This choice currently saves design intent only. You can reopen the connection
+to check the choice. The allocator cannot yet generate this layout, so
+calculation, device generation and wiring export are unavailable for that draft.
+If the target changed, reopen the form and check it again. To withdraw the
+constraint, explicitly choose **Existing distribution** and save.
+
 ## Permissions summary
 
 Use NetBox Object Permissions for regular users. Grant the relevant actions

@@ -91,6 +91,13 @@ def build_plan_snapshot(plan: 'TopologyPlan', nic_cage_extension=_LIVE) -> dict:
     for conn in PlanServerConnection.objects.filter(
         server_class__plan=plan
     ).select_related('server_class', 'target_zone', 'target_zone__switch_class'):
+        if conn.rack_policy:
+            # Only active drafts differ from the historical five-section snapshot.
+            # No generation is admitted until a full rack-local result can be saved.
+            snapshot.setdefault('rack_policy_drafts', []).append({
+                'server_class': conn.server_class_id, 'connection': conn.pk,
+                'policy': conn.rack_policy, 'nic': conn.nic_id, 'index': conn.port_index,
+            })
         snapshot['connections'].append({
             'connection_id': conn.connection_id,
             'server_class_id': conn.server_class.server_class_id,

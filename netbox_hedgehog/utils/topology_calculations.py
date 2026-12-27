@@ -1189,6 +1189,15 @@ def update_plan_calculations(plan):
         >>> result['errors']
         []  # No errors
     """
+    from netbox_hedgehog.services.rack_policy import PENDING, local_connections
+
+    local = local_connections(plan).select_related('target_zone__switch_class').first()
+    if local:
+        return {'summary': {}, 'errors': [{
+            'code': 'rack_local_unsupported', 'switch_class': local.target_zone.switch_class.switch_class_id,
+            'error': PENDING,
+        }]}
+
     summary = {}
     errors = []
 

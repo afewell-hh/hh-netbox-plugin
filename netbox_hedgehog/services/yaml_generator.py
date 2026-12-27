@@ -114,6 +114,10 @@ class YAMLGenerator:
         """
         import yaml
 
+        from .rack_policy import require_pooled_plan
+
+        if self.plan is not None:
+            require_pooled_plan(self.plan)
         # Step 1: Generate foundational CRDs
         fabric_crds = self._generate_fabrics()
         vlannamespace_crds = self._generate_vlannamespaces()

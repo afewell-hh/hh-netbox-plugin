@@ -54,7 +54,8 @@ class PlanServerConnectionSerializer(serializers.ModelSerializer):
         fields = ['id', 'server_class', 'connection_id', 'nic', 'port_index',
                   'connection_name', 'ports_per_connection',
                   'hedgehog_conn_type', 'distribution', 'target_zone', 'speed',
-                  'rail', 'port_type']
+                  'rail', 'port_type', 'rack_policy']
+        read_only_fields = ['rack_policy']
 
     def validate(self, attrs):
         """

@@ -136,6 +136,32 @@ def _validate_contract_block(contract: dict) -> list[dict]:
     return errors
 
 
+def _reject_rack_authoring(data):
+    """An unrestricted import may contain only the exact inert defaults."""
+    v2 = data.get('apiVersion') == _V2_API_VERSION
+    spec = data.get('spec') if v2 else data
+    if not isinstance(spec, dict):
+        return
+    defaults = {
+        'server_classes': {'place_in_racks': False, 'servers_per_rack': None, 'membership_only': False},
+        'server_connections': {'rack_policy': ''},
+    }
+    for section, fields in defaults.items():
+        rows = spec.get(section)
+        if not isinstance(rows, list):
+            continue
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            for field, default in fields.items():
+                value = row.get(field, default)
+                if type(value) is not type(default) or value != default:
+                    path = ('spec.' if v2 else '') + f'{section}[{index}].{field}'
+                    raise TestCaseValidationError([_err(
+                        'rack_local_unsupported', path, 'Rack placement authoring is not supported in YAML cases.',
+                    )])
+
+
 def validate_case_dict(payload: dict) -> dict:
     """
     Validate and normalize a case payload.
@@ -147,6 +173,8 @@ def validate_case_dict(payload: dict) -> dict:
 
     if not isinstance(data, dict):
         raise TestCaseValidationError([_err("invalid_type", "<root>", "Case must be a mapping")])
+
+    _reject_rack_authoring(data)
 
     # Dispatch to v2 validator if apiVersion is set
     if data.get("apiVersion") == _V2_API_VERSION:

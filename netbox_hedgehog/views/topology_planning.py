@@ -23,6 +23,7 @@ from .. import models, tables, forms, choices
 from ..forms.native_export import NativeExportForm
 from ..services.native_wiring import SHAPE, current_generation, native_scopes, native_wiring
 from ..services.device_generator import DeviceGenerator
+from ..services.rack_policy import PENDING as RACK_PENDING, local_connections
 from ..utils.topology_calculations import update_plan_calculations
 from ..services.yaml_generator import YAMLGenerator, generate_yaml_for_plan
 from ..jobs.device_generation import DeviceGenerationJob
@@ -383,12 +384,19 @@ class TopologyPlanGenerateView(PermissionRequiredMixin, View):
     def get(self, request, pk):
         _require_topologyplan_change_permission(request)
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
+        if local_connections(plan).exists():
+            _require_topologyplan_change_permission(request, plan)
+            return render(request, self.template_name, {'object': plan, 'rack_pending': RACK_PENDING})
         context = self._build_context(plan)
         return render(request, self.template_name, context)
 
     def post(self, request, pk):
         _require_topologyplan_change_permission(request)
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
+        if local_connections(plan).exists():
+            _require_topologyplan_change_permission(request, plan)
+            messages.error(request, RACK_PENDING)
+            return redirect(plan.get_absolute_url())
         # DIET-607: rack-enabled generation requires rack DCIM permissions on
         # this (synchronous) path too — must not bypass rack RBAC.
         _require_rack_permissions(request, plan)
@@ -408,8 +416,8 @@ class TopologyPlanGenerateView(PermissionRequiredMixin, View):
             messages.error(request, user_message(readiness))
             return redirect('plugins:netbox_hedgehog:topologyplan_generate', pk=plan.pk)
 
-        generator = DeviceGenerator(plan=plan)
         try:
+            generator = DeviceGenerator(plan=plan)
             result = generator.generate_all()
         except ValidationError as exc:
             messages.error(request, f"Generation failed: {' '.join(exc.messages)}")
@@ -746,6 +754,8 @@ class TopologyPlanExportView(PermissionRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         _require_topologyplan_change_permission(request, plan)
 
+        if local_connections(plan).exists():
+            return HttpResponseBadRequest(RACK_PENDING)
         # ===== PRECONDITION VALIDATION (DIET-139) =====
         # Export requires device generation to be completed
 

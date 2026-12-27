@@ -112,6 +112,9 @@ class DeviceGenerator:
     DEFAULT_RACK_STARTING_UNIT = 1
 
     def __init__(self, plan: TopologyPlan, site: Site | None = None, logger=None):
+        from .rack_policy import require_pooled_plan
+
+        require_pooled_plan(plan)
         self.plan = plan
         self.site = site or self._ensure_default_site()
         self.tag = self._ensure_default_tag()
@@ -240,6 +243,9 @@ class DeviceGenerator:
         or the per-spine fabric-port capacity would be exceeded. A rejected
         plan leaves previously generated inventory and GenerationState intact.
         """
+        from .rack_policy import require_pooled_plan
+
+        require_pooled_plan(self.plan)
         # #661 equal-spine admission: read-only, must run before cleanup/writes.
         self._preflight_equal_spine_admission()
 

@@ -37,6 +37,19 @@ reverse-engineering the loader or copying a large case file.
   - `server_connections[].target_zone: "<switch_class_id>/<zone_name>"`
   - `server_connections[].nic: "<nic_id>"`
 
+## Rack placement and case imports
+
+Both case formats reject active rack placement and rack policy settings before
+writing data. Omit these fields for ordinary plans. The only accepted explicit
+defaults are `place_in_racks: false`, `servers_per_rack: null`,
+`membership_only: false` on server classes and `rack_policy: ""` on connections.
+Types matter. An integer zero cannot substitute for `false`.
+
+An import cannot overwrite a plan that already has a rack-local connection,
+even if the case omits the policy. Check the plan in NetBox. If you intend to
+remove the constraint, edit the connection and select **Existing distribution**
+before importing again.
+
 ## Minimal valid example
 
 ```yaml

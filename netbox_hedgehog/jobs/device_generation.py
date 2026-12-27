@@ -78,9 +78,8 @@ class DeviceGenerationJob(JobRunner):
         self.logger.info("Status updated to IN_PROGRESS")
 
         # Execute device generation
-        generator = DeviceGenerator(plan=plan, logger=self.logger)
-
         try:
+            generator = DeviceGenerator(plan=plan, logger=self.logger)
             self.logger.info("Calling DeviceGenerator.generate_all()...")
             result = generator.generate_all()
 

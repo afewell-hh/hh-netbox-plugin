@@ -3,9 +3,11 @@ Topology Planning Forms (DIET Module)
 Forms for BreakoutOption and DeviceTypeExtension models.
 """
 
+import json
 from collections import Counter
 
 from django import forms
+from django.utils.crypto import constant_time_compare, salted_hmac
 from netbox.forms import NetBoxModelForm
 from dcim.models import DeviceType, ModuleType
 from utilities.forms.fields import DynamicModelChoiceField
@@ -382,6 +384,8 @@ class PlanServerConnectionForm(NetBoxModelForm):
     and port_index fields following NetBox Module patterns.
     """
 
+    rack_scope = forms.CharField(required=False, widget=forms.HiddenInput)
+
     class Meta:
         model = PlanServerConnection
         fields = [
@@ -393,6 +397,7 @@ class PlanServerConnectionForm(NetBoxModelForm):
             'ports_per_connection',
             'hedgehog_conn_type',
             'distribution',
+            'rack_policy',
             'target_zone',
             'speed',
             'rail',
@@ -421,6 +426,7 @@ class PlanServerConnectionForm(NetBoxModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        self._rack_scope = ''
         # Resolve server_class from instance or submitted data
         server_class = None
 
@@ -449,6 +455,7 @@ class PlanServerConnectionForm(NetBoxModelForm):
                 server_class=server_class
             )
             self.fields['nic'].help_text = f'NICs for server class: {server_class.server_class_id}'
+            self._bind_rack_scope(server_class)
         else:
             # DIET-645 (#618 finding G8): with no resolvable server class there is
             # no in-scope choice to offer. Leaving the default querysets in place
@@ -489,6 +496,31 @@ class PlanServerConnectionForm(NetBoxModelForm):
             'Leave blank if transceiver intent is not yet specified.'
         )
 
+    def _bind_rack_scope(self, server):
+        """Bind confirmation to the same draft and input choices on GET and POST."""
+        zones = self.fields['target_zone'].queryset.order_by('pk')
+        nics = self.fields['nic'].queryset.order_by('pk')
+        targets = list(zones.values_list(
+            'pk', 'switch_class_id', 'switch_class__switch_class_id', 'switch_class__fabric_name',
+            'switch_class__fabric_class', 'switch_class__topology_mode', 'zone_name', 'zone_type',
+            'port_spec', 'breakout_option_id', 'allocation_strategy',
+        ))
+        inputs = [
+            server.plan_id, server.pk, self.instance.pk, self.instance.rack_policy,
+            list(nics.values_list('pk', 'nic_id', 'module_type_id')), targets,
+        ]
+        self._rack_scope = salted_hmac(
+            'netbox_hedgehog.rack_scope.v1', json.dumps(inputs), algorithm='sha256',
+        ).hexdigest()
+        self.initial['rack_scope'] = self._rack_scope
+        self.fields['target_zone'].label_from_instance = lambda zone: (
+            f'{zone} ({zone.switch_class.fabric_name}, {zone.switch_class.topology_mode}, {zone.port_spec})'
+        )
+        self.fields['rack_policy'].help_text = (
+            'Confirm the selected IPMI port and named management spine-leaf fabric. '
+            'One switch per occupied rack is draft-only. Calculation and generation are unavailable for this choice.'
+        )
+
     def clean(self):
         """Validate form data including interface selection"""
         from django.core.exceptions import ValidationError as DjangoValidationError
@@ -500,6 +532,14 @@ class PlanServerConnectionForm(NetBoxModelForm):
         distribution = self.cleaned_data.get('distribution')
         rail = self.cleaned_data.get('rail')
         server_class = self.cleaned_data.get('server_class')
+
+        policy = self.cleaned_data.get('rack_policy')
+        if self.instance.rack_policy and 'rack_policy' not in self.data:
+            self.add_error('rack_policy', 'Choose a rack policy explicitly to change this connection.')
+        elif (policy or self.instance.rack_policy) and not self._errors:
+            if (not self._rack_scope or not constant_time_compare(
+                    self.cleaned_data.get('rack_scope', ''), self._rack_scope)):
+                self.add_error('rack_policy', 'The displayed rack scope changed. Reopen the form and select again.')
 
         # Rail validation: required only for rail-optimized distribution
         if distribution == ConnectionDistributionChoices.RAIL_OPTIMIZED:

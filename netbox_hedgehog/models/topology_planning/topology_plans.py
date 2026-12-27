@@ -762,6 +762,13 @@ class PlanServerConnection(NetBoxModel):
         help_text="Port distribution strategy (same-switch, alternating, rail-optimized)"
     )
 
+    ONE_LOCAL = 'one-local'
+    rack_policy = models.CharField(
+        max_length=16, blank=True, default='',
+        choices=[('', 'Existing distribution'), (ONE_LOCAL, 'One switch in each occupied rack')],
+        help_text='Apply only to this connection on its selected management fabric.',
+    )
+
     target_zone = models.ForeignKey(
         'netbox_hedgehog.SwitchPortZone',
         on_delete=models.PROTECT,
@@ -834,6 +841,11 @@ class PlanServerConnection(NetBoxModel):
                 raise ValidationError({
                     'target_zone': 'Target zone must belong to the same plan as the server class.'
                 })
+
+        if self.server_class_id and self.target_zone_id and self.nic_id:
+            from netbox_hedgehog.services.rack_policy import validate_connection_policy
+
+            validate_connection_policy(self)
 
         # DIET-607: best-effort mixed-distribution guard for rack-enabled classes.
         # A rack-placed class must use one distribution per zone (the locality

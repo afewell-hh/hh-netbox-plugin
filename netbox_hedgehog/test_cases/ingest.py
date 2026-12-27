@@ -937,6 +937,19 @@ def apply_case(
     raw_module_type_attrs = _guard_raw_nic_layout_authoring(case)
     case = validate_case_dict(case)
 
+    # Protect existing opt-ins even when the case omits policy entirely.
+    # Do this before clean, reference updates and v2 fixture creation.
+    v2 = case.get("apiVersion") == "diet/v2"
+    identity = case["metadata" if v2 else "meta"]["case_id"]
+    owned = _owned_case_filter(identity).select_for_update().order_by("pk")
+    owned_ids = list(owned.values_list("pk", flat=True))
+    if PlanServerConnection.objects.filter(server_class__plan_id__in=owned_ids).exclude(rack_policy="").exists():
+        raise TestCaseValidationError([{
+            "severity": "error", "code": "rack_local_unsupported",
+            "path": "spec.plan" if v2 else "plan",
+            "message": "Cannot overwrite a rack-local plan. Explicitly remove its rack policy in the editor first.",
+        }])
+
     if case.get("apiVersion") == "diet/v2":
         plan = _apply_v2_case(case, clean=clean, prune=prune)
         _ensure_transceiver_bays(plan)
