@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from dcim.models import Device
+from dcim.models import Device, Rack
 
 from netbox_hedgehog.services.device_generator import DeviceGenerator
 from netbox_hedgehog.utils.topology_calculations import update_plan_calculations
@@ -20,22 +20,37 @@ from .test_rack_local_contract import (
 )
 
 
-class _PolicySelect(HTMLParser):
-    """Read options inside the actual rack policy control, excluding unrelated fields."""
+class _Select(HTMLParser):
+    """Read enabled options from the named native select on the rendered page."""
 
-    def __init__(self):
+    def __init__(self, page, name):
         super().__init__()
+        self.name = name
         self.inside = False
-        self.choices = []
+        self.options = []
+        self.control_count = 0
+        self.in_option = False
+        self.feed(page.content.decode())
+        self.close()
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == 'select':
-            self.inside = attrs.get('name') == 'rack_policy' and 'disabled' not in attrs
-        if self.inside and tag == 'option' and 'disabled' not in attrs:
-            self.choices.append((attrs.get('value'), 'selected' in attrs))
+            self.inside = attrs.get('name') == self.name and 'disabled' not in attrs
+            if self.inside:
+                self.control_count += 1
+        if self.inside and tag == 'option':
+            self.in_option = 'disabled' not in attrs
+            if self.in_option:
+                self.options.append([attrs.get('value'), 'selected' in attrs, ''])
+
+    def handle_data(self, data):
+        if self.in_option:
+            self.options[-1][2] += data
 
     def handle_endtag(self, tag):
+        if tag in ('option', 'select'):
+            self.in_option = False
         if tag == 'select':
             self.inside = False
 
@@ -88,20 +103,25 @@ class RackLocalOperatorTests(PhysicalChecks, TestCase):
 
     def test_add_offers_existing_and_local_distribution(self):
         page = self._open('R2')
-        select = _PolicySelect()
-        select.feed(page.content.decode())
-        self.assertCountEqual([v for v, _ in select.choices], ['', 'one-local'], 'missing rack choices in Add')
-        self.assertNotIn(('one-local', True), select.choices)
-        self.assertContains(page, 'One switch in each occupied rack')
+        # Establish that this reader sees a real existing option on the same form.
+        self.assertIn('same-switch', [v for v, _, _ in _Select(page, 'distribution').options])
+        select = _Select(page, 'rack_policy')
+        self.assertEqual(select.control_count, 1, 'missing or ambiguous rack policy control in Add')
+        self.assertCountEqual([(v, label.strip()) for v, _, label in select.options], [
+            ('', 'Existing distribution'), ('one-local', 'One switch in each occupied rack'),
+        ])
+        # A native select defaults to the first option if none is marked selected.
+        selected = [v for v, marked, _ in select.options if marked]
+        self.assertEqual(selected or [select.options[0][0]], [''])
 
     def test_post_persists_and_reopens_only_the_management_choice(self):
         saved = self._saved('R2')
         edit = reverse('plugins:netbox_hedgehog:planserverconnection_edit', kwargs={'pk': saved.pk})
         page = self.client.get(edit)
         self.assertEqual(page.status_code, 200)
-        select = _PolicySelect()
-        select.feed(page.content.decode())
-        self.assertEqual([v for v, selected in select.choices if selected], ['one-local'])
+        select = _Select(page, 'rack_policy')
+        self.assertEqual(select.control_count, 1)
+        self.assertEqual([v for v, selected, _ in select.options if selected], ['one-local'])
         self.assertContains(self.client.get(saved.get_absolute_url()), 'One switch in each occupied rack')
 
     def test_unknown_policy_is_rejected_without_saving(self):
@@ -133,9 +153,15 @@ class RackLocalOperatorTests(PhysicalChecks, TestCase):
             [(name, None, None, None) for name in ('a-01', 'm-01', 'm-02', 'f-01', 'f-02')]
         )
         self.assert_placements(document, placements)
+        racks = list(Rack.objects.filter(custom_field_data__hedgehog_plan_id=str(self.plan.pk))
+                     .values_list('name', 'pk'))
+        self.assertCountEqual([name for name, _ in racks], ['rack-00', 'rack-01', 'rack-02'])
+        rack_ids = dict(racks)
         self.assertCountEqual(
-            Device.objects.filter(custom_field_data__hedgehog_plan_id=str(self.plan.pk))
-            .values_list('name', 'rack__name', 'position', 'face'), placements,
+            [(name, rack_id, u, face or None) for name, rack_id, u, face in
+             Device.objects.filter(custom_field_data__hedgehog_plan_id=str(self.plan.pk))
+             .values_list('name', 'rack_id', 'position', 'face')],
+            [(name, rack_ids[rack] if rack else None, u, face) for name, rack, u, face in placements],
         )
 
     def test_n2_cannot_borrow_a_free_port_from_the_next_rack(self):
