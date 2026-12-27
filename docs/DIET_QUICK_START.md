@@ -126,6 +126,39 @@ The plan's generated BOM and CSV should agree on **3 servers, 1 switch
 and 3 NICs**. Omitted optics do not establish assembly quantities. See
 [physical link quantities](#physical-link-quantities-in-bom-exports).
 
+### Optional native download for two Clos Fabrics
+
+**Native wiring** is a separate option on eligible generated plans. Use it
+when a single server has one unbundled NIC on each of two managed design
+scopes. Each scope must use a separate Clos Fabric with one server leaf,
+two spines and one link from the leaf to each spine. Use default device
+names, one sequential server zone, one sequential uplink zone and one
+sequential fabric zone per scope. Specify compatible breakout speeds on
+all three zones. The two NICs use port index 0 and
+`same-switch` distribution. Groups and redundancy are outside this flow.
+The single-switch example above uses **Export YAML**.
+
+1. Confirm the plan is **In Sync**. An operator with permission to change
+   this plan can open **Native wiring**. Check both design scope names.
+2. Enter a shared VLAN namespace and inclusive VLAN range. For each scope,
+   enter the target Fabric, Clos domain, leaf ASN range, spine ASN,
+   gateway ASN, IPv4 namespace and IPv4 network in CIDR notation. Use the
+   target deployment's values and keep IPv4 namespace names to 11
+   characters or fewer. Fabric names and IPv4 namespace names must
+   be distinct. Keep ASNs and networks disjoint across the two Fabrics.
+3. Choose **Download native YAML**. The file includes both Fabrics, their
+   namespaces, six switches, one shared server and all six connections
+   in the Kubernetes `default` namespace. Verify each NIC and switch port,
+   including breakout lanes. Boot MACs are generated values. Verify hardware
+   separately. Validate with `hhfab validate` in your Fabricator workspace
+   using the new file alone in `include/`. Check reserved VLANs, subnets
+   and existing deployment resources before using the output.
+
+The inputs apply only to this download. Reopen the form after regeneration
+and supply the placement again. If the plan or inventory disagrees with
+the saved design, inspect the reported discrepancy before regenerating.
+The original **Export YAML** download remains available as before.
+
 ## 6. Save, reopen and update
 
 Open **lab-server → Edit**, change **Quantity** to `4` and save. Reopen

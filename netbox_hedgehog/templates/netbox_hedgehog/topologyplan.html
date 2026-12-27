@@ -252,6 +252,11 @@
                     <a href="{% url 'plugins:netbox_hedgehog:topologyplan_export' pk=object.pk %}" class="btn btn-success">
                         <i class="mdi mdi-download"></i> Export YAML
                     </a>
+                    {% if can_export_native %}
+                        <a class="btn btn-outline-primary" href="{% url 'plugins:netbox_hedgehog:topologyplan_native_export' pk=object.pk %}">
+                            <i class="mdi mdi-lan"></i> Native wiring
+                        </a>
+                    {% endif %}
                 {% else %}
                     <button class="btn btn-secondary" disabled title="Device generation must be completed before exporting YAML">
                         <i class="mdi mdi-download"></i> Export YAML

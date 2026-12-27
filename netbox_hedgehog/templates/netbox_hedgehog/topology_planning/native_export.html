@@ -1,0 +1,51 @@
+{% extends 'base/layout.html' %}
+{% load form_helpers %}
+
+{% block title %}Native wiring · {{ plan.name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-xl-10">
+        <a href="{{ plan.get_absolute_url }}"><i class="mdi mdi-arrow-left"></i> {{ plan.name }}</a>
+        <h1 class="mt-3">Download native wiring</h1>
+        {% if problem %}
+            <div class="alert alert-warning" role="alert">{{ problem }}</div>
+        {% else %}
+            <p>Place each design scope in a separate Clos Fabric. The YAML includes both Fabrics, one shared server
+                and all six links in the <code>default</code> Kubernetes namespace. These settings apply only to this download.</p>
+            <form method="post">
+                {% csrf_token %}
+                {{ form.generation }}
+                {% for error in form.non_field_errors %}
+                    <div class="alert alert-danger" role="alert">{{ error }}</div>
+                {% endfor %}
+                <div class="card mb-3">
+                    <h2 class="card-header">Shared VLAN range</h2>
+                    <div class="card-body">
+                        {% for field in form.visible_fields %}{% render_field field %}{% endfor %}
+                    </div>
+                </div>
+                <div class="row">
+                    {% for placement in form.placements %}
+                        <div class="col-12 col-lg-6 mb-3">
+                            <div class="card h-100">
+                                <h2 class="card-header">Design scope &middot; {{ placement.initial.scope }}</h2>
+                                <div class="card-body">
+                                    {{ placement.scope }}
+                                    {% for field in placement.visible_fields %}{% render_field field %}{% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+                <p class="text-secondary">Generated boot MACs are synthetic. Check reserved VLANs and subnets against your
+                    Fabricator configuration and validate the file with <code>hhfab validate</code> before use.</p>
+                <div class="d-flex gap-2 justify-content-end">
+                    <a class="btn btn-outline-secondary" href="{{ plan.get_absolute_url }}">Cancel</a>
+                    <button type="submit" class="btn btn-primary"><i class="mdi mdi-download"></i> Download native YAML</button>
+                </div>
+            </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -20,6 +20,8 @@ from dcim.models import Device, Cable
 
 from netbox.views import generic
 from .. import models, tables, forms, choices
+from ..forms.native_export import NativeExportForm
+from ..services.native_wiring import SHAPE, current_generation, native_scopes, native_wiring
 from ..services.device_generator import DeviceGenerator
 from ..utils.topology_calculations import update_plan_calculations
 from ..services.yaml_generator import YAMLGenerator, generate_yaml_for_plan
@@ -302,6 +304,7 @@ class TopologyPlanView(generic.ObjectView):
             'server_connections': server_connections,
             'can_generate_devices': can_generate_devices,
             'can_calculate_design': can_calculate_design,
+            'can_export_native': can_calculate_design and server_count == 1 and bool(native_scopes(switch_classes)),
             'generation_busy': generation_busy,
             'is_first_time_generation': is_first_time,
             'is_destructive_regeneration': is_destructive,
@@ -830,6 +833,50 @@ class TopologyPlanExportView(PermissionRequiredMixin, View):
         response = HttpResponse(yaml_content, content_type='text/yaml; charset=utf-8')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
+
+
+class NativeWiringExportView(PermissionRequiredMixin, View):
+    """One explicit, read-only download. Keep deployment context out of URLs and storage."""
+
+    permission_required = 'netbox_hedgehog.change_topologyplan'
+    raise_exception = True
+    template_name = 'netbox_hedgehog/topology_planning/native_export.html'
+
+    def get(self, request, pk):
+        return self._export(request, pk, None)
+
+    def post(self, request, pk):
+        return self._export(request, pk, request.POST)
+
+    def _export(self, request, pk, data):
+        plan = get_object_or_404(models.TopologyPlan, pk=pk)
+        _require_topologyplan_change_permission(request, plan)
+        try:
+            generation = current_generation(plan)
+            scopes = native_scopes(plan.switch_classes.all())
+            if not scopes:
+                raise ValidationError(SHAPE)
+        except ValidationError as exc:
+            return render(request, self.template_name, {
+                'plan': plan, 'problem': ' '.join(exc.messages),
+            }, status=400)
+
+        form = NativeExportForm(data, scopes=scopes, generation=generation)
+        if form.is_valid():
+            try:
+                wiring = native_wiring(plan, form.cleaned_data)
+            except ValidationError as exc:
+                form.add_error(None, ' '.join(exc.messages))
+            except ValueError:
+                form.add_error(None, 'Cannot export this inventory. Check the existing Export YAML result.')
+            else:
+                filename = TopologyPlanExportView._export_filename_base(plan)
+                response = HttpResponse(wiring, content_type='text/yaml; charset=utf-8')
+                response['Content-Disposition'] = f'attachment; filename="{filename}-native.yaml"'
+                response['Cache-Control'] = 'private, no-store'
+                return response
+        return render(request, self.template_name, {'plan': plan, 'form': form},
+                      status=400 if form.is_bound else 200)
 
 
 class TopologyPlanBOMCSVView(LoginRequiredMixin, View):
