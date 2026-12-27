@@ -1,7 +1,7 @@
 """DIET-827. Predictions from issue comment 8109449419, independent of the generator."""
 import csv
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,17 +9,22 @@ from tempfile import TemporaryDirectory
 import yaml
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.db import transaction
 from django.test import TestCase
 from django.urls import reverse
 
 from dcim.models import Interface, Rack
+
+from netbox_hedgehog.models.topology_planning import (
+    PlanServerClass, PlanServerNIC, PlanSwitchClass, SwitchPortZone, TopologyPlan,
+)
 
 from netbox_hedgehog.services.bom_export import get_plan_bom
 from netbox_hedgehog.services.device_generator import DeviceGenerator
 from netbox_hedgehog.services.yaml_generator import generate_yaml_for_plan
 from netbox_hedgehog.utils.topology_calculations import update_plan_calculations
 
-from .rack_local_fixture import build_plan
+from .rack_local_fixture import build_legacy_plan
 
 
 # Rows are (rack, U, local management destination, shared frontend destination).
@@ -43,11 +48,22 @@ FRONTEND = [(h + '/data-p0', row[3]) for h, row in HOSTS.items()] + [
 ]
 LOCAL = [(h + '/mgmt-p0', row[2]) for h, row in HOSTS.items()]
 LEGACY = LOCAL[:5] + [('h-06/mgmt-p0', 'l-03/E1/1'), ('h-07/mgmt-p0', 'l-03/E1/2')]
+LEGACY_PLACEMENTS = (
+    [(h, rack, u, 'front') for h, (rack, u, *_) in HOSTS.items()] +
+    [(name, None, None, None) for name in
+     ('l-01', 'l-02', 'l-03', 'a-01', 'm-01', 'm-02', 'f-01', 'f-02')]
+)
 
 
 def _pairs(edges):
     """Disregard cable direction, retain multiplicity and both endpoints."""
     return sorted(tuple(sorted((a, b))) for a, b in edges)
+
+
+def _pair_delta(actual, expected):
+    observed = Counter(_pairs(actual))
+    wanted = Counter(_pairs(expected))
+    return wanted - observed, observed - wanted
 
 
 def _inventory_edges(document):
@@ -87,6 +103,15 @@ def _export(plan):
 class RackLocalFixtureControls(TestCase):
     """Exercise real existing paths with the policy explicitly OFF."""
 
+    def assert_edges(self, actual, expected):
+        self.assertEqual(_pair_delta(actual, expected), (Counter(), Counter()))
+
+    def assert_placements(self, document, expected):
+        self.assertCountEqual(
+            [(d['name'], d['rack'], d['position'], d['face']) for d in document['devices']],
+            expected,
+        )
+
     def assert_terminations(self, plan, expected):
         """Join real cable IDs to installed interfaces. Check mounts separately."""
         by_cable = defaultdict(list)
@@ -104,17 +129,17 @@ class RackLocalFixtureControls(TestCase):
                 self.assertEqual(iface.module.module_type.model, model)
                 self.assertEqual(iface.module.device_id, iface.device_id)
                 self.assertEqual(iface.module.module_bay.device_id, iface.device_id)
-                self.assertEqual(iface.module.module_bay.name, bay)
+                self.assertEqual(iface.module.module_bay.name, bay, f'wrong bay for {iface.device.name}/{iface.name}')
             else:
                 number = int(iface.name.removeprefix('E1/'))
                 self.assertEqual(iface.custom_field_data['hedgehog_physical_port'], number)
                 self.assertIsNone(iface.custom_field_data['hedgehog_breakout_index'])
                 copper = iface.device.name.startswith('l-') and number <= 4
                 self.assertEqual(iface.type, '1000base-t' if copper else '100gbase-x-qsfp28')
-        self.assertEqual(_pairs(by_cable.values()), expected)
+        self.assert_edges(by_cable.values(), expected)
 
-    def test_r2_legacy_forced_count(self):
-        plan = build_plan('R2', policy=False)
+    def _forced_r2(self):
+        plan = build_legacy_plan('R2')
         result = update_plan_calculations(plan)
         self.assertEqual(result['errors'], [])
         self.assertEqual(result['summary']['l']['calculated'], 2)
@@ -123,23 +148,20 @@ class RackLocalFixtureControls(TestCase):
         leaf.save()
         self.assertEqual(update_plan_calculations(plan)['errors'], [])
         DeviceGenerator(plan).generate_all()
-        document, csv_edges = _export(plan)
+        return plan, leaf, *_export(plan)
+
+    def test_r2_legacy_forced_count(self):
+        plan, leaf, document, csv_edges = self._forced_r2()
         expected = _pairs(LEGACY + MGMT_UPLINKS + FRONTEND)
         self.assertEqual(len({end for pair in expected for end in pair}), 44)
-        self.assertEqual(_pairs(_inventory_edges(document)), expected)
-        self.assertEqual(_pairs(csv_edges), expected)
+        self.assert_edges(_inventory_edges(document), expected)
+        self.assert_edges(csv_edges, expected)
         self.assert_terminations(plan, expected)
-        self.assertNotEqual(expected, _pairs(LOCAL + MGMT_UPLINKS + FRONTEND))
         self.assertCountEqual(
             [(row.hedgehog_class, row.quantity) for row in get_plan_bom(plan).base_device_items],
             [('h', 7), ('l', 3), ('a', 1), ('m', 2), ('f', 2)],
         )
-        self.assertCountEqual(
-            [(d['name'], d['rack'], d['position'], d['face']) for d in document['devices']],
-            [(h, rack, u, 'front') for h, (rack, u, *_) in HOSTS.items()] +
-            [(name, None, None, None) for name in
-             ('l-01', 'l-02', 'l-03', 'a-01', 'm-01', 'm-02', 'f-01', 'f-02')],
-        )
+        self.assert_placements(document, LEGACY_PLACEMENTS)
         self.assertCountEqual(
             Rack.objects.filter(custom_field_data__hedgehog_plan_id=str(plan.pk))
             .values_list('name', 'u_height', 'starting_unit'),
@@ -147,6 +169,11 @@ class RackLocalFixtureControls(TestCase):
         )
         self.assertEqual(_pairs(_yaml_edges(generate_yaml_for_plan(plan, fabric='frontend'))),
                          _pairs(FRONTEND))
+        # Legacy OOB omits IPMI links. This scoped control records the gap
+        # against actual generated cables, never endorsing it for one-local.
+        self.assert_edges(_yaml_edges(generate_yaml_for_plan(plan, fabric='management')), MGMT_UPLINKS)
+        uplink = leaf.port_zones.get(zone_type='uplink').breakout_option
+        self.assertEqual((uplink.from_speed, uplink.logical_speed, uplink.logical_ports), (100, 100, 1))
         # The physical inventory must have the original types, including free ports.
         self.assertCountEqual(
             Interface.objects.filter(device__custom_field_data__hedgehog_plan_id=str(plan.pk))
@@ -160,8 +187,65 @@ class RackLocalFixtureControls(TestCase):
              for spine in ('m-01', 'm-02', 'f-01', 'f-02') for n in range(1, 5)],
         )
 
+    def test_comparators_reject_corrupted_results(self):
+        plan, _, document, _ = self._forced_r2()
+        expected = LEGACY + MGMT_UPLINKS + FRONTEND
+        observed = _pairs(_inventory_edges(document))
+        self.assert_edges([(b, a) for a, b in observed], expected)
+        self.assert_placements(document, LEGACY_PLACEMENTS)
+        self.assert_terminations(plan, expected)
+
+        left = ('h-03/mgmt-p0', 'l-01/E1/3')
+        right = ('h-04/mgmt-p0', 'l-02/E1/1')
+        swapped = observed.copy()
+        i, j = swapped.index(left), swapped.index(right)
+        swapped[i], swapped[j] = (left[0], right[1]), (right[0], left[1])
+        self.assertEqual(_pair_delta(swapped, expected), (
+            Counter([left, right]),
+            Counter([('h-03/mgmt-p0', 'l-02/E1/1'), ('h-04/mgmt-p0', 'l-01/E1/3')]),
+        ))
+        with self.assertRaises(AssertionError):
+            self.assert_edges(swapped, expected)
+        with self.assertRaises(AssertionError):
+            self.assert_edges(observed + [left], expected)
+
+        host, = [d for d in document['devices'] if d['name'] == 'h-06']
+        host['rack'] = 'rack-02'
+        with self.assertRaisesRegex(AssertionError, 'h-06'):
+            self.assert_placements(document, LEGACY_PLACEMENTS)
+
+        iface = Interface.objects.get(
+            device__custom_field_data__hedgehog_plan_id=str(plan.pk), device__name='h-06', name='mgmt-p0',
+        )
+        bay = iface.module.module_bay
+        with transaction.atomic():
+            type(bay).objects.filter(pk=bay.pk).update(name='unexpected-bay')
+            with self.assertRaisesRegex(AssertionError, 'wrong bay for h-06/mgmt-p0'):
+                self.assert_terminations(plan, expected)
+            transaction.set_rollback(True)
+        self.assert_terminations(plan, expected)
+
+    def _assert_legacy_count(self, case, hosts, ports, count):
+        plan = build_legacy_plan(case)
+        self.assertEqual(plan.server_classes.get().quantity, hosts)
+        leaf = plan.switch_classes.get(switch_class_id='l')
+        self.assertEqual(leaf.port_zones.get(zone_type='oob').port_spec, ports)
+        result = update_plan_calculations(plan)
+        self.assertEqual(result['errors'], [])
+        self.assertEqual(result['summary']['l']['calculated'], count)
+        self.assertEqual(result['summary']['l']['effective'], count)
+
+    def test_n1_legacy_counts(self):
+        self._assert_legacy_count('N1', 7, '1,2', 4)
+
+    def test_relieved_legacy_counts(self):
+        self._assert_legacy_count('relieved', 4, '1,2,3,4', 1)
+
+    def test_shrink_legacy_counts(self):
+        self._assert_legacy_count('shrink', 6, '1,2,3,4', 2)
+
     def test_n2_legacy_total_fits_by_crossing_a_rack_boundary(self):
-        plan = build_plan('N2', policy=False)
+        plan = build_legacy_plan('N2')
         result = update_plan_calculations(plan)
         self.assertEqual(result['errors'], [])
         self.assertEqual(result['summary']['l']['effective'], 2)
@@ -171,12 +255,11 @@ class RackLocalFixtureControls(TestCase):
             ('h-01/mgmt-p0', 'l-01/E1/1'), ('h-02/mgmt-p0', 'l-01/E1/2'),
             ('h-03/mgmt-p0', 'l-02/E1/1'), ('h-04/mgmt-p0', 'l-02/E1/2'),
         ] + FRONTEND[:4] + FRONTEND[-2:] + MGMT_UPLINKS[:4])
-        self.assertEqual(_pairs(_inventory_edges(document)), expected)
-        self.assertEqual(_pairs(csv_edges), expected)
+        self.assert_edges(_inventory_edges(document), expected)
+        self.assert_edges(csv_edges, expected)
         self.assert_terminations(plan, expected)
-        self.assertCountEqual(
-            [(d['name'], d['rack'], d['position'], d['face']) for d in document['devices']],
-            [(h, rack, u, 'front') for h, (rack, u, *_) in list(HOSTS.items())[:4]] +
+        self.assert_placements(
+            document, [(h, rack, u, 'front') for h, (rack, u, *_) in list(HOSTS.items())[:4]] +
             [(name, None, None, None) for name in
              ('l-01', 'l-02', 'a-01', 'm-01', 'm-02', 'f-01', 'f-02')],
         )
@@ -191,14 +274,40 @@ class RackLocalFixtureControls(TestCase):
         )
 
     def test_management_add_starts_in_server_context(self):
-        plan = build_plan('R2', policy=False, omit_management=True)
+        plan = build_legacy_plan('R2', omit_management=True)
         server = plan.server_classes.get()
         user = get_user_model().objects.create_user(username='rack-planner', is_superuser=True, is_staff=True)
         self.client.force_login(user)
         path = reverse('plugins:netbox_hedgehog:planserverconnection_add')
         detail = self.client.get(server.get_absolute_url())
         self.assertContains(detail, f'{path}?server_class={server.pk}')
+        other = TopologyPlan.objects.create(name='separate-827')
+        hosts = PlanServerClass.objects.create(
+            plan=other, server_class_id='separate', quantity=1, server_device_type=server.server_device_type,
+        )
+        PlanServerNIC.objects.create(
+            server_class=hosts, nic_id='other-nic', module_type=server.nics.get(nic_id='mgmt').module_type,
+        )
+        switch = PlanSwitchClass.objects.create(
+            plan=other, switch_class_id='other-leaf', fabric_name='other', hedgehog_role='server-leaf',
+            device_type_extension=plan.switch_classes.get(switch_class_id='l').device_type_extension,
+        )
+        SwitchPortZone.objects.create(switch_class=switch, zone_type='oob', zone_name='other-zone', port_spec='1')
+        unscoped = self.client.get(path)
+        self.assertEqual(unscoped.status_code, 200)
+        for field in ('nic', 'target_zone'):
+            self.assertFalse(unscoped.context['form'].fields[field].queryset.exists())
         form = self.client.get(path, {'server_class': server.pk})
+        self.assertEqual(form.status_code, 200)
+        self.assertEqual(str(form.context['form']['server_class'].value()), str(server.pk))
+        fields = form.context['form'].fields
+        self.assertCountEqual(fields['nic'].queryset, server.nics.all())
+        self.assertCountEqual(fields['target_zone'].queryset, [
+            plan.switch_classes.get(switch_class_id='l').port_zones.get(zone_type='oob'),
+            plan.switch_classes.get(switch_class_id='a').port_zones.get(zone_type='server'),
+        ])
+        self.assertNotContains(form, 'other-nic')
+        self.assertNotContains(form, 'other-zone')
         self.assertContains(form, 'l/oob')
         self.assertContains(form, 'mgmt')
         self.assertEqual(server.connections.count(), 1)

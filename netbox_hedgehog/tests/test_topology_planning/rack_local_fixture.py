@@ -26,7 +26,7 @@ def _create(model_class, **fields):
     return obj
 
 
-def build_plan(case, *, policy, omit_management=False):
+def build_legacy_plan(case, *, omit_management=False):
     """One isolated case per test. Legacy mode deliberately omits the new field."""
     data = read_input()
     inputs = data['cases'][case]
@@ -46,10 +46,13 @@ def build_plan(case, *, policy, omit_management=False):
     breakouts = {}
     for rate, port in data['interfaces'].items():
         # Reuse only an exact match in a pre-seeded test database.
-        breakouts[int(rate)], _ = BreakoutOption.objects.get_or_create(
-            breakout_id=port['breakout'], from_speed=int(rate),
-            logical_speed=int(rate), logical_ports=1,
+        breakout, _ = BreakoutOption.objects.get_or_create(
+            breakout_id=port['breakout'],
+            defaults={'from_speed': int(rate), 'logical_speed': int(rate), 'logical_ports': 1},
         )
+        if (breakout.from_speed, breakout.logical_speed, breakout.logical_ports) != (int(rate), int(rate), 1):
+            raise ValueError(f'Incompatible seeded breakout: {breakout.breakout_id}')
+        breakouts[int(rate)] = breakout
 
     zones = {}
     profiles = {}
@@ -92,11 +95,10 @@ def build_plan(case, *, policy, omit_management=False):
         nic = _create(PlanServerNIC, server_class=servers, nic_id=spec['nic'], module_type=module)
         if omit_management and key == 'management':
             continue  # The operator starts with the NIC but no management connection.
-        fields = {'rack_policy': spec['rack_policy']} if policy else {}
         _create(
             PlanServerConnection, server_class=servers, nic=nic, connection_id=key,
             port_index=spec['port_index'], port_type=spec['port_type'], speed=spec['gbps'],
             target_zone=zones[spec['target']], hedgehog_conn_type=spec['type'],
-            ports_per_connection=spec['ports'], distribution=spec['distribution'], **fields,
+            ports_per_connection=spec['ports'], distribution=spec['distribution'],
         )
     return plan
