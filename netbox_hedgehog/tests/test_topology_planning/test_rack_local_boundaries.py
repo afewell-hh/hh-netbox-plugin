@@ -1,4 +1,4 @@
-"""#827 admission, event, preview and case boundaries. Decisions 8113374850.
+"""#827 admission, event, preview and case boundaries. Decisions 8113374850 and 8113541472.
 
 All opt-in tests use the real Add POST. A BLOCKED failure stops before the
 local assertion. No implicit policy, reconstructed allocation or fake importer.
@@ -93,19 +93,26 @@ class RackCaseTests(TestCase):
     def setUpTestData(cls):
         cls.existing = build_legacy_plan('R2')
 
-    def _ordinary(self, version):
+    def _ordinary(self, version, *, defaults=False):
+        document = _document(version)
+        if defaults:
+            spec = document['spec'] if version == 2 else document
+            spec['server_connections'][0]['rack_policy'] = ''
+            spec['server_classes'][0].update(place_in_racks=False, servers_per_rack=None, membership_only=False)
         with _observe_writes() as writes:
-            plan = _load(_document(version))
+            plan = _load(document)
         self.assertTrue(any('INSERT' in sql and 'topologyplan' in sql for sql in writes))
         self.assertNotEqual(plan.pk, self.existing.pk)
         self.assertEqual(plan.name, 'import-827')
         host = plan.server_classes.get(server_class_id='h')
-        self.assertEqual((host.quantity, host.place_in_racks), (7, False))
+        self.assertEqual((host.quantity, host.place_in_racks, host.servers_per_rack, host.membership_only),
+                         (7, False, None, False))
         self.assertEqual(host.nics.get(nic_id='mgmt').module_type.model, 'mgmt-827')
         zone = plan.switch_classes.get(switch_class_id='l').port_zones.get(zone_name='oob')
         self.assertEqual(zone.port_spec, '1-4')
         if version == 1:
-            self.assertEqual(host.connections.get(connection_id='management').target_zone_id, zone.pk)
+            row = host.connections.get(connection_id='management')
+            self.assertEqual((row.target_zone_id, getattr(row, 'rack_policy', '')), (zone.pk, ''))
         # v2 currently resolves the NIC and zone but has no connection upsert.
         # No claim of topology equivalence for an accepted v2 document.
 
@@ -114,6 +121,12 @@ class RackCaseTests(TestCase):
 
     def test_ordinary_v2_document(self):
         self._ordinary(2)
+
+    def test_v1_explicit_unrestricted_defaults(self):
+        self._ordinary(1, defaults=True)
+
+    def test_v2_explicit_unrestricted_defaults(self):
+        self._ordinary(2, defaults=True)
 
     def _reject(self, version, key, value, *, direct=False, existing=False):
         document = _document(version)
@@ -176,6 +189,24 @@ class RackCaseTests(TestCase):
     def test_v2_unknown_policy(self):
         self._reject(2, 'rack_policy', 'unknown-827')
 
+    def test_v1_false_is_not_blank_policy(self):
+        self._reject(1, 'rack_policy', False)
+
+    def test_v2_false_is_not_blank_policy(self):
+        self._reject(2, 'rack_policy', False)
+
+    def test_v1_null_is_not_blank_policy(self):
+        self._reject(1, 'rack_policy', None)
+
+    def test_v2_null_is_not_blank_policy(self):
+        self._reject(2, 'rack_policy', None)
+
+    def test_v1_zero_is_not_false_placement(self):
+        self._reject(1, 'place_in_racks', 0)
+
+    def test_v2_zero_is_not_false_placement(self):
+        self._reject(2, 'place_in_racks', 0)
+
     def test_v1_rack_placement(self):
         self._reject(1, 'place_in_racks', True)
 
@@ -193,6 +224,48 @@ class RackCaseTests(TestCase):
 
     def test_v2_membership(self):
         self._reject(2, 'membership_only', True)
+
+
+class ExistingLocalImportTests(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_user(
+            username='import-827', is_staff=True, is_superuser=True,
+        ))
+        self.plan = lifecycle.RackLocalLifecycleTests._plan(self, 'R2', local=True)
+        # Simulate case ownership only. The management choice must be real.
+        self.plan.custom_field_data = {'managed_by': 'yaml', 'yaml_case_id': 'rack_827'}
+        self.plan.save()
+        self.plan.refresh_from_db()
+        self.assertEqual(self.plan.custom_field_data['yaml_case_id'], 'rack_827')
+        self.assertEqual(self.plan.server_classes.get().connections.get(connection_id='management').rack_policy,
+                         LOCAL)
+
+    def _refuse_overwrite(self, version, *, explicit_blank):
+        document = _document(version)
+        spec = document['spec'] if version == 2 else document
+        spec['plan']['name'] = self.plan.name
+        spec['server_classes'][0]['quantity'] = 6
+        if explicit_blank:
+            spec['server_connections'][0]['rack_policy'] = ''
+        before = _state()
+        with _observe_writes() as writes, self.assertRaises(TestCaseValidationError) as refused:
+            _load(document)
+        self.assertEqual(writes, [])
+        self.assertEqual(_state(), before)
+        self.assertEqual([e['code'] for e in refused.exception.errors], ['rack_local_unsupported'])
+        self.assertRegex(refused.exception.errors[0]['message'], r'(?i)rack.policy|rack.local|one-local')
+
+    def test_v1_omission_cannot_bypass_opt_out(self):
+        self._refuse_overwrite(1, explicit_blank=False)
+
+    def test_v2_omission_cannot_bypass_opt_out(self):
+        self._refuse_overwrite(2, explicit_blank=False)
+
+    def test_v1_blank_cannot_bypass_opt_out(self):
+        self._refuse_overwrite(1, explicit_blank=True)
+
+    def test_v2_blank_cannot_bypass_opt_out(self):
+        self._refuse_overwrite(2, explicit_blank=True)
 
 
 def _visible(node):
@@ -326,11 +399,15 @@ class RackPresentationTests(TestCase):
 
     def test_ordinary_preview_before_generation(self):
         plan = self._plan(local=False)
-        self.assertEqual(update_plan_calculations(plan)['errors'], [])
+        result = update_plan_calculations(plan)
+        self.assertEqual(result['errors'], [])
+        self.assertEqual(result['summary']['f'], {'calculated': 1, 'override': 2, 'effective': 2})
         page = self._preview(plan)
         self.assertIn('No previous generation detected', _text(page))
         self.assertIn('Generate Devices', list(_generate_buttons(page, _url(plan, 'generate'))))
-        for item in [('Devices', '14'), ('Servers', '7'), ('Switches', '7')]:
+        # This ordinary preview currently counts only the 14 server cables.
+        # Pooled R2 also has six fabric links. No all-link accuracy claim here.
+        for item in [('Devices', '14'), ('Servers', '7'), ('Switches', '7'), ('Cables', '14')]:
             self.assertIn(item, _cells(page))
 
     def test_local_preview_uses_rack_rows_and_displays_effective_counts(self):
@@ -385,6 +462,7 @@ CHANGES = {
     'height': ('type', {'u_height': 0}, 'missing_input', r'height'),
     'mclag': ('leaf', {'redundancy_type': 'mclag', 'redundancy_group': 'pair'}, 'unsupported', r'mclag'),
     'eslag': ('leaf', {'redundancy_type': 'eslag', 'redundancy_group': 'pair'}, 'unsupported', r'eslag'),
+    'family': ('leaf', {'topology_mode': ''}, 'missing_input', r'topology|family'),
     'mesh': ('leaf', {'topology_mode': 'mesh'}, 'unsupported', r'mesh'),
     'unmanaged': ('leaf', {'fabric_class': 'unmanaged'}, 'unsupported', r'unmanaged'),
     'peer': ('uplink', {}, 'unsupported', r'peer'),
@@ -486,7 +564,18 @@ class RackEligibilityTests(TestCase):
             if error.get('code') != required:
                 self.assertIn('extra', error['error'])
                 continue
-            self.assertRegex(error['error'], '(?i)' + detail)
+            message = error['error']
+            self.assertRegex(message, '(?i)' + detail)
+            if case in ('density', 'disabled', 'height'):
+                self.assertRegex(message, r'\bh\b|host-827')
+            else:
+                self.assertRegex(message, r'\bmanagement\b|\bl/oob\b|\baccess-827\b')
+            if case == 'overlap':
+                self.assertRegex(message, r'(?i)overlap|reus|already|both zones|shared')
+            if case == 'one_spine':
+                self.assertRegex(message, r'(?i)\b1\b|one spine')
+            if case == 'odd':
+                self.assertRegex(message, r'(?i)split|even|equal|divis')
 
     def test_reject_absent_rack_density(self):
         self._refuse('density')
@@ -505,6 +594,9 @@ class RackEligibilityTests(TestCase):
 
     def test_reject_eslag_group(self):
         self._refuse('eslag')
+
+    def test_reject_absent_topology_family(self):
+        self._refuse('family')
 
     def test_reject_mesh_leaf(self):
         self._refuse('mesh')
