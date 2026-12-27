@@ -442,16 +442,23 @@ class RackPresentationTests(TestCase):
     def test_n2_preview_cannot_offer_cross_rack_borrowing(self):
         plan = self._plan('N2', local=True)
         page = self._preview(plan)
-        notices = [_text(node) for node in _nodes(page, 'div', 'p', 'li')
-                   if dict(node.attributes).get('role') == 'alert']
+        from netbox_hedgehog.services.rack_policy import PENDING
+
         # A NetBox success notification for Add also mentions management and l/oob.
-        # Require the shortage in the visible preview, and exactly once on the entire page.
+        # Account for the two known notices explicitly. Any further alert is a
+        # failure, even when a duplicate shortage uses different wording.
+        alerts = [n for n in _nodes(page, 'div', 'p', 'li') if dict(n.attributes).get('role') == 'alert']
+        created = 'Created Server Connection h/management → l/oob'
+        success, = [n for n in alerts if _text(n) == created]
+        self.assertTrue(any('text-bg-success' in dict(node.attributes).get('class', '').split()
+                            for node in _nodes(success, 'div')))
+        notices = [_text(n) for n in alerts]
         panel, = [node for node in _nodes(page, 'section') if dict(node.attributes).get('id') == 'rack-capacity']
         shortage = [_text(node) for node in _nodes(panel, 'div', 'p', 'li')
                     if dict(node.attributes).get('role') == 'alert'
                     and 'l/oob' in _text(node) and 'management' in _text(node)]
         self.assertEqual(len(shortage), 1, notices)
-        self.assertEqual([m for m in notices if 'rack-00' in m and 'l/oob' in m], shortage)
+        self.assertCountEqual(notices, [created, PENDING, shortage[0]])
         self.assertRegex(shortage[0], r'(?i)rack-00.{0,45}\b3\b.{0,85}\b2\b.{0,20}available')
         self.assertNotIn('rack-01', shortage[0])
         for action in ('generate', 'generate_update'):
