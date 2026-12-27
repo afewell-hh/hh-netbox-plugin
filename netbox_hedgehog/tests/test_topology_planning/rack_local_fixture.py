@@ -19,14 +19,14 @@ def read_input():
     return json.loads(raw)
 
 
-def _create(model, **fields):
-    obj = model(**fields)
+def _create(model_class, **fields):
+    obj = model_class(**fields)
     obj.full_clean()
     obj.save()
     return obj
 
 
-def build_plan(case, *, policy):
+def build_plan(case, *, policy, omit_management=False):
     """One isolated case per test. Legacy mode deliberately omits the new field."""
     data = read_input()
     inputs = data['cases'][case]
@@ -90,6 +90,8 @@ def build_plan(case, *, policy):
         _create(InterfaceTemplate, module_type=module, name=spec['template'],
                 type=data['interfaces'][str(spec['gbps'])]['type'])
         nic = _create(PlanServerNIC, server_class=servers, nic_id=spec['nic'], module_type=module)
+        if omit_management and key == 'management':
+            continue  # The operator starts with the NIC but no management connection.
         fields = {'rack_policy': spec['rack_policy']} if policy else {}
         _create(
             PlanServerConnection, server_class=servers, nic=nic, connection_id=key,
