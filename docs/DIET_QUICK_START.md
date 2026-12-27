@@ -314,8 +314,10 @@ replacement. Rebuilding a snapshot from design inputs cannot verify wiring.
 An upgrade preserves existing plans and does not certify earlier wiring. Even
 a partial rack-local request or decision can trigger this warning. A missing
 background job does not mean a request is safe to retry. Calculation also
-stays disabled while delivery is uncertain. There is no supported in-place
-repair or removal of this history yet. If you need to start over, preserve the
+stays disabled while delivery is uncertain. If an earlier job was queued
+when this warning appeared, it may remain queued even after the job is gone.
+The orphan reset command cannot clear that protected state. There is no
+supported in-place repair or removal yet. If you need to start over, preserve the
 original plan and inventory. Use a separate empty plan with distinct device
 and rack names.
 

@@ -1,4 +1,5 @@
 """#827 private schema. Synthetic rows must never authorize physical operations."""
+from datetime import timedelta
 from io import StringIO
 from uuid import uuid4
 
@@ -92,14 +93,17 @@ class StorageTests(TestCase):
     def test_invalid_attempt_rows_are_not_active_slot_escape_hatches(self):
         for change in ({'status': 'unknown'}, {'status': 'succeeded'}, {'finished_at': timezone.now()},
                        {'status': 'failed'}, {'actor_id': 0}, {'version': 2}, {'mode': 'other'},
-                       {'design': {}}, {'ownership': {}}, {'destination': {}}):
+                       {'design': {}}, {'design': []}, {'design': 'string'}, {'ownership': {}},
+                       {'destination': {}}, {'cause_code': 'unsafe message'}):
             with self.subTest(change=change):
                 self.reject('rack_attempt_shape', _attempt, self.plan, **change)
 
     def test_explicit_decision_survives_and_requires_a_bound_base(self):
         choice = _decision(self.plan)
         self.reject('rack_single_decision', _decision, self.plan)
-        self.reject('rack_decision_shape', _decision, self.other, connection_id=0)
+        for change in ({'connection_id': 0}, {'version': 2}, {'invalidated_at': timezone.now() - timedelta(days=1)}):
+            with self.subTest(change=change):
+                self.reject('rack_decision_shape', _decision, self.other, **change)
         self.reject('rack_opt_out_mode', _attempt, self.plan, mode='local', opt_out=choice,
                     base_generation_id=choice.generation_id)
         self.reject('rack_opt_out_mode', _attempt, self.plan, mode='pooled', opt_out=choice)
@@ -110,12 +114,28 @@ class StorageTests(TestCase):
         done = _attempt(self.plan, status='succeeded', finished_at=timezone.now())
         for change in ({'snapshot_digest': ''}, {'snapshot_digest': 'x' * 64}, {'manifest': {}},
                        {'manifest': []}, {'manifest': {'version': 2}}, {'site_slug': ''},
-                       {'device_count': 0}, {'state_id': 0}, {'mode': 'invented'}, {'version': 0}):
+                       {'device_count': 0}, {'interface_count': 0}, {'cable_count': 0},
+                       {'state_id': 0}, {'mode': 'invented'}, {'version': 0}):
             with self.subTest(change=change):
                 self.reject('rack_receipt_shape', _receipt, self.plan, self.state, done, **change)
         _receipt(self.plan, self.state, done)
         later = _attempt(self.plan, status='succeeded', finished_at=timezone.now())
         self.reject('rack_current_receipt', _receipt, self.plan, self.state, later, state_id=self.state.pk + 1)
+
+    def test_nonempty_device_array_does_not_certify_physical_identity(self):
+        # JSON null is a real array element in PostgreSQL. Even a matching
+        # reciprocal ID must not turn this partial manifest into a success.
+        done = _attempt(self.plan, status='succeeded', finished_at=timezone.now())
+        receipt = _receipt(self.plan, self.state, done, manifest={'version': 1, 'devices': [None]})
+        GenerationState.objects.filter(pk=self.state.pk).update(rack_generation_id=receipt.pk)
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.manifest['devices'], [None])
+        self.assertIsNone(self.plan.last_generated_at)
+        self.assertEqual(self.state.sync_display_state(), 'snapshot_incomplete')
+        self.assertIn('rack-local evidence', pooled_blocker(self.plan))
+        from netbox_hedgehog.services.rack_history import check_cleanup
+        with _no_writes(self, CommandError):
+            check_cleanup(TopologyPlan.objects.filter(pk=self.plan.pk))
 
     def test_evidence_cannot_be_edited_or_deleted_like_an_ordinary_model(self):
         done = _attempt(self.plan, status='succeeded', finished_at=timezone.now())
