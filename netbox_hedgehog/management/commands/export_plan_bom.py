@@ -40,6 +40,10 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         plan = self._get_plan(options['plan_id'])
         self._require_generated(plan)
+        from netbox_hedgehog.services.rack_policy import PENDING, local_connections
+
+        if local_connections(plan).exists():
+            raise CommandError(PENDING)
 
         fmt = options['output_format']
 

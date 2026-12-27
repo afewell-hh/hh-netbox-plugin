@@ -5,7 +5,7 @@ from netbox_hedgehog.models.topology_planning import PlanServerConnection
 
 PENDING = (
     'This draft requires one management switch per occupied rack. '
-    'Rack-local allocation is unavailable. Existing distribution cannot satisfy this request.'
+    'Rack-local allocation is unavailable. Existing distribution cannot enforce this request.'
 )
 
 

@@ -507,6 +507,8 @@ class PlanServerConnectionForm(NetBoxModelForm):
         ))
         inputs = [
             server.plan_id, server.pk, self.instance.pk, self.instance.rack_policy,
+            self.instance.nic_id, self.instance.target_zone_id, self.instance.port_index,
+            server.place_in_racks, server.servers_per_rack, server.membership_only,
             list(nics.values_list('pk', 'nic_id', 'module_type_id')), targets,
         ]
         self._rack_scope = salted_hmac(

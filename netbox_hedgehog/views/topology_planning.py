@@ -265,15 +265,16 @@ class TopologyPlanView(generic.ObjectView):
 
         # BOM context injection (#382)
         from netbox_hedgehog.services.bom_export import get_plan_bom
+        rack_pending = local_connections(instance).exists()
         gs_for_bom = getattr(instance, 'generation_state', None)
-        if gs_for_bom is not None and gs_for_bom.status == choices.GenerationStatusChoices.GENERATED:
+        if not rack_pending and gs_for_bom is not None and gs_for_bom.status == choices.GenerationStatusChoices.GENERATED:
             plan_bom = get_plan_bom(instance)
         else:
             plan_bom = None
 
         # BOM comparison context injection (#401)
         from netbox_hedgehog.services.bom_comparison import compare_plan_vs_generated
-        if gs_for_bom is not None and gs_for_bom.status == choices.GenerationStatusChoices.GENERATED:
+        if not rack_pending and gs_for_bom is not None and gs_for_bom.status == choices.GenerationStatusChoices.GENERATED:
             plan_bom_comparison = compare_plan_vs_generated(instance)
         else:
             plan_bom_comparison = None
@@ -316,6 +317,7 @@ class TopologyPlanView(generic.ObjectView):
             'show_failure_report': show_failure_report,
             'mismatch_rows': mismatch_rows,
             'bay_error_rows': bay_error_rows,
+            'rack_pending': RACK_PENDING if rack_pending else '',
             'plan_bom': plan_bom,
             'plan_bom_comparison': plan_bom_comparison,
             'sync_display_state': sync_display_state,
@@ -556,6 +558,10 @@ class TopologyPlanGenerateUpdateView(View):
                 "Cannot generate devices: plan requires at least one switch class."
             )
             return redirect('plugins:netbox_hedgehog:topologyplan_detail', pk=plan.pk)
+
+        if local_connections(plan).exists():
+            messages.error(request, RACK_PENDING)
+            return redirect(plan.get_absolute_url())
 
         # Step 1: Check if plan is already locked (QUEUED or IN_PROGRESS)
         if hasattr(plan, 'generation_state'):
@@ -905,6 +911,8 @@ class TopologyPlanBOMCSVView(LoginRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         if not request.user.has_perm('netbox_hedgehog.view_topologyplan', plan):
             raise PermissionDenied
+        if local_connections(plan).exists():
+            return HttpResponseBadRequest(RACK_PENDING)
         gs = getattr(plan, 'generation_state', None)
 
         if gs is None:
@@ -941,6 +949,8 @@ class TopologyPlanBOMPerDeviceCSVView(LoginRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         if not request.user.has_perm('netbox_hedgehog.view_topologyplan', plan):
             raise PermissionDenied
+        if local_connections(plan).exists():
+            return HttpResponseBadRequest(RACK_PENDING)
         gs = getattr(plan, 'generation_state', None)
         if gs is None:
             return HttpResponseBadRequest(
@@ -976,6 +986,8 @@ class TopologyPlanBOMComparisonCSVView(LoginRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         if not request.user.has_perm('netbox_hedgehog.view_topologyplan', plan):
             raise PermissionDenied
+        if local_connections(plan).exists():
+            return HttpResponseBadRequest(RACK_PENDING)
         gs = getattr(plan, 'generation_state', None)
         if gs is None:
             return HttpResponseBadRequest(

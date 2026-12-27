@@ -97,6 +97,7 @@ def build_plan_snapshot(plan: 'TopologyPlan', nic_cage_extension=_LIVE) -> dict:
             snapshot.setdefault('rack_policy_drafts', []).append({
                 'server_class': conn.server_class_id, 'connection': conn.pk,
                 'policy': conn.rack_policy, 'nic': conn.nic_id, 'index': conn.port_index,
+                'zone': conn.target_zone_id,
             })
         snapshot['connections'].append({
             'connection_id': conn.connection_id,

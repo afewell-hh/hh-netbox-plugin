@@ -154,6 +154,11 @@
                     </p>
                 </div>
                 {% endif %}
+                {% if rack_pending %}
+                <div class="alert alert-warning" role="alert">{{ rack_pending }}
+                    Downloads are unavailable for this draft. Earlier inventory is unchanged.
+                </div>
+                {% else %}
                 {# Calculate design (#727): calculation-only, separate from Generate/Update #}
                 {% if can_calculate_design %}
                 <form method="post" action="{% url 'plugins:netbox_hedgehog:topologyplan_recalculate' pk=object.pk %}" class="mb-3" id="calculate-design-form">
@@ -270,6 +275,7 @@
                     <button class="btn btn-secondary" disabled title="Device generation must be completed before downloading BOM">
                         <i class="mdi mdi-download"></i> Download BOM (CSV)
                     </button>
+                {% endif %}
                 {% endif %}
             </div>
         </div>
@@ -952,6 +958,7 @@
     </div>
 </div>
 
+{% if not rack_pending %}
 {# Destructive Confirmation Modal #}
 <div class="modal fade" id="destructiveConfirmModal" tabindex="-1" aria-labelledby="destructiveConfirmModalLabel" aria-hidden="true">
   <div class="modal-dialog">
@@ -1004,6 +1011,7 @@
     </div>
   </div>
 </div>
+{% endif %}
 {% endblock %}
 
 {% block javascript %}
