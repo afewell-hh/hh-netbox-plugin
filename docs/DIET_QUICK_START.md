@@ -306,6 +306,8 @@ If the page also warns that **stored rack-local evidence cannot be verified**,
 the saved record cannot establish which switches and cables were generated.
 Generation, wiring downloads and inventory or BOM exports are blocked. Changing
 the rack selection back or removing a connection cannot validate that record.
+**Calculate design** remains available to authorized editors when no job is busy.
+It updates switch quantities and leaves the saved generation record intact.
 Keep the previous inventory intact and have an administrator review it before
 replacement. Rebuilding a snapshot from design inputs cannot verify wiring.
 

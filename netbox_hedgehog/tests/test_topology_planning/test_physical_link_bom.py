@@ -148,6 +148,19 @@ class PhysicalLinkExportTests(_BOMFixtureMixin, TestCase):
             self.cables.append(Cable.objects.create(a_terminations=[host_if], b_terminations=[switch_if],
                 status='connected', custom_field_data={'hedgehog_plan_id': str(self.plan.pk)}))
 
+    def test_link_collection_rechecks_saved_rack_evidence(self):
+        from django.core.exceptions import ValidationError
+        from netbox_hedgehog.models.topology_planning import GenerationState
+        from netbox_hedgehog.services.physical_link_bom import collect_plan_links
+
+        links = collect_plan_links(self.plan, set())
+        self.assertCountEqual([link.cable_id for link in links], [c.pk for c in self.cables])
+        state = self.plan.generation_state
+        marked = {**state.snapshot, 'rack_policy_drafts': []}
+        self.assertEqual(GenerationState.objects.filter(pk=state.pk).update(snapshot=marked), 1)
+        with self.assertRaisesRegex(ValidationError, 'rack-local evidence'):
+            collect_plan_links(self.plan, set())
+
     def test_real_shared_nic_and_lane2_switch_cages_preserve_inventory(self):
         before = get_plan_bom(self.plan)
         before_csv = render_bom_csv(before)

@@ -192,6 +192,9 @@ def collect_plan_links(plan, included_module_ids):
     from django.contrib.contenttypes.models import ContentType
     from netbox_hedgehog.services.nic_cage_layout import _ordered_templates, parse_layout
 
+    from .rack_policy import require_pooled_plan
+
+    require_pooled_plan(plan)
     plan_key = str(plan.pk)
     devices = {d.pk: d for d in Device.objects.filter(custom_field_data__hedgehog_plan_id=plan_key).select_related('role')}
     modules = list(Module.objects.filter(device_id__in=devices).select_related('module_bay', 'module_type', 'module_type__profile'))

@@ -353,6 +353,23 @@ class RackRecoveryTests(SafetyChecks, TestCase):
             self.assertEqual(_pairs(_inventory_edges(inventory)), expected)
             self.assertEqual(_pairs(csv), expected)
 
+    def test_calculate_preserves_unverified_history_after_opt_out(self):
+        from .test_rack_local_safety import _observe
+
+        self._history('blank')
+        self._actor(rights=())
+        leaf = self.plan.switch_classes.get(switch_class_id='l')
+        leaf.calculated_quantity = None
+        leaf.save(update_fields=['calculated_quantity'])
+        page = self.client.get(self.plan.get_absolute_url())
+        self.assertContains(page, 'id="calculate-design-form"')
+        self.assertNotContains(page, 'id="generate-form"')
+        with self.captureOnCommitCallbacks(execute=False) as callbacks, _observe('__init__') as writer:
+            self._calculate(self.plan, 2)
+        writer.assert_not_called()
+        self.assertEqual(lifecycle._dispatch(callbacks), [])
+        self._warning()
+
     def test_stale_detail_cannot_submit_or_preview_replacement(self):
         # A previously open page cannot authorize either generation path.
         self.assertContains(self.client.get(self.plan.get_absolute_url()), 'id="generate-form"')
