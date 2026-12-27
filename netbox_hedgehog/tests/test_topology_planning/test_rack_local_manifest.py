@@ -17,6 +17,7 @@ from netbox_hedgehog.services.rack_policy import pooled_blocker
 from netbox_hedgehog.services.rack_transaction import proof
 from netbox_hedgehog.utils.snapshot_builder import build_plan_snapshot
 
+from .rack_local_fixture import read_input
 from .test_rack_local_boundaries import _observe_writes
 from .test_rack_local_contract import FRONTEND, LEGACY, LOCAL, MGMT_UPLINKS
 from .test_rack_local_identity import LOCAL_POSITIONS
@@ -29,7 +30,7 @@ def _digest(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
-def _expected(local):
+def _expected(plan, local):
     # Fixed source predictions, independent of resolver, receipt and installed ports.
     leaves = 3 if local else 2
     edges = (LOCAL if local else POOLED_SEVEN) + MGMT_UPLINKS[:2 * leaves] + FRONTEND
@@ -42,12 +43,29 @@ def _expected(local):
     free += ['l-02/E1/4']
     if local:
         free += ['l-01/E1/4', 'l-03/E1/2', 'l-03/E1/3', 'l-03/E1/4']
-    return dict(version=1, mounts=list(map(list, mounts)), links=list(map(list, edges)), free=free)
+    # Independently enumerate native media from the pinned input before any
+    # devices exist. Card type IDs come from the design, never the installed NIC.
+    source = read_input()
+    cards = dict(plan.server_classes.get().nics.values_list('nic_id', 'module_type_id'))
+    ports = {}
+    for name, *_ in mounts:
+        if name.startswith('h-'):
+            for spec in source['connections'].values():
+                slot = spec['nic']
+                medium = source['interfaces'][str(spec['gbps'])]['type']
+                ports[f"{name}/{slot}-{spec['template']}"] = [medium, slot, cards[slot]]
+        else:
+            for zone in source['switches'][name[0]]['zones'].values():
+                medium = source['interfaces'][str(zone['gbps'])]['type']
+                for number in zone['ports']:
+                    ports[f'{name}/E1/{number}'] = [medium, None, None]
+    return dict(version=1, mounts=list(map(list, mounts)), links=list(map(list, edges)), free=free, ports=ports)
 
 
 class ManifestTests(ScenarioInputs, TestCase):
     def test_comparison(self):
         self.prepare()
+        expected = _expected(self.plan, True)
         with proof(plan_id=self.plan.pk, actor_id=self.user.pk) as scope:
             scope.replace(scope.admit())
             assert_physical(self, self.plan, local=True, outside=self.outside)
@@ -57,19 +75,19 @@ class ManifestTests(ScenarioInputs, TestCase):
                 if exc.name != 'netbox_hedgehog.services._rack_manifest':
                     raise
                 self.fail('Missing private comparison. No receipt comparisons executed.')
-            self.exercise(reader, local=True)
+            self.exercise(reader, expected, local=True)
 
     def test_pooled_control(self):
         self.prepare(pooled=True)
+        expected = _expected(self.plan, False)
         with proof(plan_id=self.plan.pk, actor_id=self.user.pk) as scope:
             with scope.witness_pooled():
                 ordinary(self, self.plan)
             assert_physical(self, self.plan, local=False, outside=self.outside)
-            self.exercise(import_module('netbox_hedgehog.services._rack_manifest'), local=False)
+            self.exercise(import_module('netbox_hedgehog.services._rack_manifest'), expected, local=False)
 
-    def exercise(self, reader, *, local):
+    def exercise(self, reader, expected, *, local):
         site = Site.objects.get(slug='hedgehog')
-        expected = _expected(local)
         mode = 'local' if local else 'pooled'
         counts = (15, 30, 22) if local else (14, 26, 20)
         reference = dict(plan_id=self.plan.pk, site_id=site.pk, actor_id=self.user.pk, mode=mode,

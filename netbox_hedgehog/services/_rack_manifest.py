@@ -84,7 +84,7 @@ def _scalar(value):
     # Preserve microseconds (DjangoJSONEncoder truncates to milliseconds).
     if isinstance(value, (datetime, Decimal)):
         return str(value)
-    raise TypeError('Unsupported inventory field type')
+    refuse('unsupported')
 
 
 def _encoded(value):
@@ -116,9 +116,38 @@ def observe(plan_id):
     return _manifest(inventory_rows(TopologyPlan.objects.get(pk=plan_id)))
 
 
+def _native_ports(rows, names):
+    """Native ports only. Bind each host interface to its own top-level NIC."""
+    cards = {card.pk: card for card in rows[Module]}
+    bays = {bay.pk: bay for bay in rows[ModuleBay]}
+    used_cards, used_bays = set(), set()
+    result = {}
+    for port in rows[Interface]:
+        if (not port.enabled or port.mark_connected or port.speed is not None or port.parent_id is not None
+                or not isinstance(port.custom_field_data, dict)
+                or port.custom_field_data.get('hedgehog_breakout_index') is not None):
+            return None
+        slot = module_type = None
+        if port.module_id is not None:
+            card = cards.get(port.module_id)
+            if card is None or card.device_id != port.device_id:
+                return None
+            bay = bays.get(card.module_bay_id)
+            if (bay is None or bay.device_id != port.device_id or bay.parent_id is not None
+                    or bay.module_id is not None or card.status != 'active'):
+                return None
+            slot, module_type = bay.name, card.module_type_id
+            used_cards.add(card.pk)
+            used_bays.add(bay.pk)
+        result[names[port.pk]] = [port.type, slot, module_type]
+    if used_cards != cards.keys() or used_bays != bays.keys():
+        return None
+    return result
+
+
 def _matches_layout(rows, layout, site_id):
     """Check physical identities against the separate design-side prediction."""
-    if (type(layout) is not dict or layout.keys() != {'version', 'mounts', 'links', 'free'}
+    if (type(layout) is not dict or layout.keys() != {'version', 'mounts', 'links', 'free', 'ports'}
             or type(layout['version']) is not int or layout['version'] != 1
             or any(type(layout[key]) is not list for key in ('mounts', 'links', 'free'))):
         return False
@@ -149,6 +178,8 @@ def _matches_layout(rows, layout, site_id):
     ports = {p.pk: f'{devices[p.device_id]}/{p.name}' for p in rows[Interface]}
     if len(set(ports.values())) != len(ports):
         return False
+    if type(layout['ports']) is not dict or _encoded(layout['ports']) != _encoded(_native_ports(rows, ports)):
+        return False
     unused = {ports[p.pk] for p in rows[Interface] if p.cable_id is None}
     if (not all(type(name) is str for name in layout['free']) or len(unused) != len(layout['free'])
             or unused != set(layout['free'])):
@@ -158,6 +189,8 @@ def _matches_layout(rows, layout, site_id):
         cables[end.cable_id][end.cable_end] = ports[end.termination_id]
     peers = {}
     for ends in cables.values():
+        if ends.keys() != {'A', 'B'}:
+            return False
         a, b = ends['A'], ends['B']
         peers[a], peers[b] = b, a
     for pair in layout['links']:
@@ -171,7 +204,7 @@ def _matches_layout(rows, layout, site_id):
 
 def _consistent(*, plan_id, site_id, actor_id, mode, state_id, accepted_at, generation_id,
                 attempt_id, request_id, layout, inventory_digest, snapshot_digest):
-    if (any(type(pk) is not int or pk <= 0 for pk in (plan_id, site_id, actor_id, state_id))
+    if (any(type(pk) is not int or not 0 < pk < 2**63 for pk in (plan_id, site_id, actor_id, state_id))
             or any(type(pk) is not UUID for pk in (generation_id, attempt_id, request_id))
             or type(accepted_at) is not datetime or not is_aware(accepted_at)
             or mode not in ('local', 'pooled')):
