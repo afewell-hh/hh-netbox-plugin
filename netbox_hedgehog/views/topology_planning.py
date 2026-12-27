@@ -74,12 +74,11 @@ def _require_topologyplan_change_permission(request, plan=None):
 
 
 def _generation_is_busy(plan):
-    """True when a QUEUED or IN_PROGRESS GenerationState is observed.
+    """Observe both owners even if a state or Job is missing. This is not a lock."""
+    from ..models.topology_planning import RackAttempt
 
-    Any such status is treated as busy, whether or not its job still exists
-    (a deleted/missing job does not clear the state). Observational only, not
-    a lock.
-    """
+    if RackAttempt.active_for(plan):
+        return True
     state = getattr(plan, 'generation_state', None)
     if state is None:
         return False
@@ -267,6 +266,8 @@ class TopologyPlanView(generic.ObjectView):
 
         # BOM context injection (#382)
         from netbox_hedgehog.services.bom_export import get_plan_bom
+        from netbox_hedgehog.services.rack_history import has_private_history
+
         rack_pending = pooled_blocker(instance)
         gs_for_bom = getattr(instance, 'generation_state', None)
         if not rack_pending and gs_for_bom is not None and gs_for_bom.status == choices.GenerationStatusChoices.GENERATED:
@@ -320,6 +321,7 @@ class TopologyPlanView(generic.ObjectView):
             'mismatch_rows': mismatch_rows,
             'bay_error_rows': bay_error_rows,
             'rack_pending': rack_pending,
+            'private_history_unverified': bool(rack_pending and has_private_history([instance.pk])),
             'can_preview_racks': can_calculate_design and bool(rack_pending) and local_connections(instance).exists(),
             'plan_bom': plan_bom,
             'plan_bom_comparison': plan_bom_comparison,

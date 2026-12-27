@@ -24,7 +24,11 @@
                     <tr>
                         <th scope="row">Device Generation</th>
                         <td>
-                            {% if object.generation_state and object.generation_state.status == 'queued' or object.generation_state and object.generation_state.status == 'in_progress' %}
+                            {% if private_history_unverified %}
+                                <span class="badge badge-secondary">Sync unknown</span>
+                                <br><small class="text-muted">The last successful generation cannot be verified.
+                                    Preserve the inventory for review. Automatic recovery is unavailable.</small>
+                            {% elif object.generation_state and object.generation_state.status == 'queued' or object.generation_state and object.generation_state.status == 'in_progress' %}
                                 {% if object.generation_state.job %}
                                     {# Job running - QUEUED or IN_PROGRESS with valid job #}
                                     <span class="badge badge-info">

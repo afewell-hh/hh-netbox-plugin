@@ -130,6 +130,10 @@ class TopologyPlan(NetBoxModel):
         Returns:
             datetime: When objects were last generated, or None if never generated
         """
+        from netbox_hedgehog.services.rack_history import has_private_history
+
+        if self.pk and has_private_history([self.pk], self._state.db):
+            return None  # A queue placeholder or unverified receipt is not a success.
         try:
             return self.generation_state.generated_at
         except AttributeError:
@@ -147,8 +151,9 @@ class TopologyPlan(NetBoxModel):
         try:
             return self.generation_state.is_dirty()
         except AttributeError:
-            # No GenerationState exists yet
-            return False
+            from netbox_hedgehog.services.rack_history import has_private_history
+
+            return bool(self.pk and has_private_history([self.pk], self._state.db))
 
 
 class PlanServerClass(NetBoxModel):

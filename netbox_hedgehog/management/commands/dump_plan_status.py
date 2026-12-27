@@ -38,6 +38,10 @@ class Command(BaseCommand):
         if plan is None:
             raise CommandError(f"No YAML-managed plan found with yaml_case_id='{case_id}'")
 
+        from netbox_hedgehog.services.rack_policy import has_saved_rack_evidence
+        if has_saved_rack_evidence(plan):
+            raise CommandError('Cannot export unverified rack-local generation history.')
+
         # Build status block from DB
         try:
             gs = GenerationState.objects.get(plan=plan)

@@ -136,10 +136,12 @@ class StorageTests(TestCase):
     def test_foreign_receipt_also_protects_referenced_state(self):
         done = _attempt(self.other, status='succeeded', finished_at=timezone.now())
         _receipt(self.other, self.state, done)
-        self.assertFalse(self.plan.pk == self.other.pk)
+        self.assertNotEqual(self.plan.pk, self.other.pk)
         self.assertTrue(self.state.is_dirty())
-        with _no_writes(self, ProtectedError):
+        # The receipt FK itself can refuse before the signal runs.
+        with _no_writes(self, ProtectedError, 'protected foreign keys') as refused:
             self.state.delete()
+        self.assertEqual({row.state_id for row in refused.exception.protected_objects}, {self.state.pk})
 
     def test_opt_out_alone_prevents_fallback_even_if_state_is_gone(self):
         self.state.delete()
@@ -211,6 +213,30 @@ class StorageBoundaryTests(SafetyChecks, TestCase):
         self.assertEqual(writes, [])
         self.assertEqual(callbacks, [])
         self.assertEqual(_stored(), before)
+
+    def test_active_attempt_blocks_calculation_even_without_state_or_job(self):
+        self.state.delete()
+        for status in ('queued', 'running', 'uncertain'):
+            with self.subTest(status=status), _isolated_edit():
+                _attempt(self.plan, status=status, job_pk=5, queue_id=uuid4())
+                page = self.client.get(self.plan.get_absolute_url())
+                self.assertContains(page, 'id="calculate-design-btn" disabled')
+                with _observe_writes() as writes:
+                    response = self.client.post(lifecycle._url(self.plan, 'recalculate'), follow=True)
+                self.assertContains(response, 'Cannot calculate design')
+                self.assertEqual(writes, [])
+        _attempt(self.plan, status='failed', finished_at=timezone.now())
+        page = self.client.get(self.plan.get_absolute_url())
+        self.assertContains(page, 'id="calculate-design-btn">')
+
+    def test_status_export_refuses_without_printing_ordinary_success(self):
+        self.plan.custom_field_data.update(managed_by='yaml', yaml_case_id='protected')
+        self.plan.save()
+        _decision(self.plan)
+        output = StringIO()
+        with self.assertRaisesRegex(CommandError, 'rack-local'):
+            call_command('dump_plan_status', '--case', 'protected', '--dry-run', stdout=output)
+        self.assertEqual(output.getvalue(), '')
 
     def test_missing_job_does_not_erase_delivery_identity_or_invite_retry(self):
         dispatch = self._enqueue(self.plan)

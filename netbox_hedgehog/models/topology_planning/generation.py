@@ -174,6 +174,9 @@ class GenerationState(models.Model):
         help_text="Topology plan this state belongs to"
     )
 
+    # A missing or conflicting receipt must never make a participating plan legacy.
+    rack_generation_id = models.UUIDField(null=True, unique=True, editable=False)
+
     generated_at = models.DateTimeField(
         auto_now_add=True,
         help_text="When generation occurred"
@@ -237,6 +240,12 @@ class GenerationState(models.Model):
         """Get absolute URL for this object"""
         return reverse('plugins:netbox_hedgehog:generationstate', args=[self.pk])
 
+    def _unverified_history(self):
+        from netbox_hedgehog.services.rack_history import has_private_history
+
+        return (self.rack_generation_id is not None or has_rack_evidence(self.snapshot)
+                or (self.plan_id is not None and has_private_history([self.plan_id], self._state.db)))
+
     def is_dirty(self) -> bool:
         """
         Check if plan has been modified since generation.
@@ -261,7 +270,7 @@ class GenerationState(models.Model):
             Uses shared snapshot builder (netbox_hedgehog.utils.snapshot_builder)
             to ensure consistency with DeviceGenerator snapshot logic.
         """
-        if has_rack_evidence(self.snapshot):
+        if self._unverified_history():
             return True
         current = build_plan_snapshot(self.plan)
         # snapshot_contract_v1: invalid extension on either side is dirty
@@ -278,7 +287,7 @@ class GenerationState(models.Model):
         Does not alter is_dirty() or needs_regeneration; for an incomplete
         snapshot those remain True. Grants no generation or retry authority.
         """
-        if has_rack_evidence(self.snapshot):
+        if self._unverified_history():
             return SYNC_SNAPSHOT_INCOMPLETE
         if current is None:
             current = build_plan_snapshot(self.plan)

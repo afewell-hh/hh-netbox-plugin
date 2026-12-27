@@ -2,6 +2,7 @@
 from django.core.exceptions import ValidationError
 
 from netbox_hedgehog.models.topology_planning import GenerationState, PlanServerConnection
+from netbox_hedgehog.services.rack_history import has_private_history
 from netbox_hedgehog.utils.snapshot_builder import has_rack_evidence
 
 PENDING = (
@@ -21,6 +22,8 @@ def local_connections(plan):
 
 def has_saved_rack_evidence(plan):
     # Do not trust a reverse relation cached before an edit or job dispatch.
+    if has_private_history([plan.pk]):
+        return True
     snapshot = GenerationState.objects.filter(plan_id=plan.pk).values_list('snapshot', flat=True).first()
     return has_rack_evidence(snapshot)
 

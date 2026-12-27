@@ -39,6 +39,7 @@ from .naming import (
 from .generation import (
     GenerationState,
 )
+from .rack_storage import RackAcceptance, RackAttempt, RackOptOut
 from .locality import (
     PlanLocalityRange,
 )
@@ -58,5 +59,8 @@ __all__ = [
     'SwitchPortZone',
     'NamingTemplate',
     'GenerationState',
+    'RackAcceptance',
+    'RackAttempt',
+    'RackOptOut',
     'PlanLocalityRange',
 ]

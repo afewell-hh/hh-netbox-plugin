@@ -311,6 +311,14 @@ It updates switch quantities and leaves the saved generation record intact.
 Keep the previous inventory intact and have an administrator review it before
 replacement. Rebuilding a snapshot from design inputs cannot verify wiring.
 
+An upgrade preserves existing plans and does not certify earlier wiring. Even
+a partial rack-local request or decision can trigger this warning. A missing
+background job does not mean a request is safe to retry. Calculation also
+stays disabled while delivery is uncertain. There is no supported in-place
+repair or removal of this history yet. If you need to start over, preserve the
+original plan and inventory. Use a separate empty plan with distinct device
+and rack names.
+
 If you only edited a draft over an ordinary generated plan, reverting that edit
 restores access when the original saved result still matches. To remove a
 rack-local choice, edit the connection and select **Existing distribution**.

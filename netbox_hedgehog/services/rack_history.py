@@ -1,10 +1,13 @@
 """Protect active rack choices and saved evidence at destructive boundaries."""
 from django.core.management.base import CommandError
+from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
-from netbox_hedgehog.models.topology_planning import GenerationState, PlanServerConnection, TopologyPlan
+from netbox_hedgehog.models.topology_planning import (
+    GenerationState, PlanServerConnection, RackAcceptance, RackAttempt, RackOptOut, TopologyPlan,
+)
 from netbox_hedgehog.utils.snapshot_builder import has_rack_evidence
 
 PROTECTED = (
@@ -13,8 +16,26 @@ PROTECTED = (
 )
 
 
+def has_private_history(ids, using=None):
+    """Even an isolated or inconsistent reference is a hold until verified.
+
+    Follow both sides of a misbound receipt. Never clear a plan merely because
+    the suspect receipt's declared owner is somebody else.
+    """
+    evidence = (
+        Q(pk__in=GenerationState.objects.filter(rack_generation_id__isnull=False).values('plan_id'))
+        | Q(pk__in=RackAcceptance.objects.values('plan_id'))
+        | Q(pk__in=RackAcceptance.objects.values('state__plan_id'))
+        | Q(pk__in=RackAttempt.objects.values('plan_id'))
+        | Q(pk__in=RackOptOut.objects.values('plan_id'))
+    )
+    return TopologyPlan.objects.using(using).filter(evidence, pk__in=ids).exists()
+
+
 def protected_plans(ids, using=None):
     """Read live rows, including falsey markers and unrecognized nonblank policies."""
+    if has_private_history(ids, using):
+        return True
     if PlanServerConnection.objects.using(using).filter(server_class__plan_id__in=ids).exclude(
             rack_policy='').exists():
         return True

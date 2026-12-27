@@ -10,6 +10,7 @@ from django.db import transaction
 from netbox_hedgehog.models.topology_planning import (
     GenerationState, PlanServerClass, PlanServerConnection, TopologyPlan,
 )
+from netbox_hedgehog.services.rack_history import has_private_history
 from netbox_hedgehog.utils.snapshot_builder import build_plan_snapshot, has_rack_evidence
 
 
@@ -43,6 +44,9 @@ def _rebuild(plan_id, only_empty):
     if (plans.keys() != selected.keys() or {s.plan_id: s.pk for s in states} != selected
             or (only_empty and any(s.snapshot != {} for s in states))):
         raise CommandError('Snapshot selection changed. Review the selected plans and retry.')
+
+    if has_private_history(selected):
+        raise CommandError('Cannot rebuild snapshots with unverified rack-local history.')
 
     # A plan lock alone does not prevent editing the policy on a connection.
     # Include currently blank connections, and check the entire batch before

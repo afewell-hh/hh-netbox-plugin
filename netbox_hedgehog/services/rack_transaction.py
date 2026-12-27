@@ -64,6 +64,9 @@ def _authorized(plan_id, actor_id):
             filters = grants[permission]
             if filters and None not in filters and {} not in filters:
                 raise PermissionDenied
+    from .rack_history import has_private_history
+    if has_private_history([plan_id]):
+        refuse('ownership')
     state = GenerationState.objects.select_for_update().filter(plan_id=plan_id).first()
     if state and state.status in ('queued', 'in_progress'):
         refuse('busy')
