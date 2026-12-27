@@ -18,6 +18,7 @@ from dcim.models import (
     Cable, Device, DeviceRole, DeviceType, InterfaceTemplate, ModuleType, Rack, Site,
 )
 from extras.models import Tag
+from netbox.authentication import ObjectPermissionBackend
 
 from netbox_hedgehog.models.topology_planning import (
     BreakoutOption, DeviceTypeExtension, GenerationState, NamingTemplate, PlanLocalityRange,
@@ -49,8 +50,20 @@ def _authorized(plan_id, actor_id):
     plan = TopologyPlan.objects.select_for_update().filter(pk=plan_id).first()
     if not user or not plan or not user.has_perm('netbox_hedgehog.change_topologyplan', plan):
         raise PermissionDenied
-    if not all(user.has_perm('dcim.' + right) for right in _RIGHTS):
-        raise PermissionDenied
+    if not user.is_superuser:
+        # A model-level has_perm succeeds even for a grant restricted to
+        # a different site. New objects have no PK to check here, so this
+        # private proof requires an unrestricted alternative for each action.
+        grants = ObjectPermissionBackend().get_all_permissions(user)
+        for right in _RIGHTS:
+            permission = 'dcim.' + right
+            if permission not in grants or not user.has_perm(permission):
+                raise PermissionDenied
+            # NetBox combines alternatives with OR. No filters, a null
+            # alternative or an empty object each allows the entire model.
+            filters = grants[permission]
+            if filters and None not in filters and {} not in filters:
+                raise PermissionDenied
     state = GenerationState.objects.select_for_update().filter(plan_id=plan_id).first()
     if state and state.status in ('queued', 'in_progress'):
         refuse('busy')

@@ -112,10 +112,15 @@ def capture(plan, *, roots=None):
         for model, objects in roots.items():
             if sorted(_ids(objects)) != list(_ids(rows[model])):
                 refuse('ownership')
+    devices = _ids(rows[Device])
+    # A surviving card or port on a foreign device is evidence of a
+    # partial footprint even when every plan-marked root is gone.
+    for child in (Module, Interface):
+        if child.objects.filter(**match).exclude(device_id__in=devices).exists():
+            refuse('ownership')
     if not any(rows.values()):
         return None
 
-    devices = _ids(rows[Device])
     cables = _ids(rows[Cable])
     rows[ModuleBay] = locked(ModuleBay.objects.filter(device_id__in=devices))
     rows[Module] = locked(Module.objects.filter(device_id__in=devices))
