@@ -8,10 +8,15 @@ import hashlib
 import logging
 import math
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Iterable
 
 logger = logging.getLogger(__name__)
+
+# A private rollback proof can witness one real ordinary generation. No
+# observer is installed in normal use, and both pooled guards still apply.
+_pooled_observer = ContextVar('pooled_observer', default=None)
 
 # Several dcim fields this generator writes into are fixed-width
 # VARCHARs; an unbounded name (e.g. a long server_class_id/
@@ -195,8 +200,9 @@ class DeviceGenerator:
         if racks_to_delete.count() > 0:
             racks_to_delete.delete()
 
+    @staticmethod
     @contextmanager
-    def _cached_custom_field_defaults(self):
+    def _cached_custom_field_defaults():
         """
         Memoize NetBox CustomField default lookups for the duration of generation.
 
@@ -270,6 +276,9 @@ class DeviceGenerator:
         from .rack_policy import require_pooled_plan
 
         require_pooled_plan(self.plan)
+        observer = _pooled_observer.get()
+        if observer is not None:
+            observer.start(self.plan)
         # #661 equal-spine admission: read-only, must run before cleanup/writes.
         self._preflight_equal_spine_admission()
 
@@ -398,38 +407,43 @@ class DeviceGenerator:
                 cable_count=len(cables),
             )
 
+            if observer is not None:
+                observer.finish(self.plan, devices, cables, self._class_racks)
             return GenerationResult(
                 device_count=len(devices),
                 interface_count=len(interfaces),
                 cable_count=len(cables),
             )
 
-    def _ensure_default_site(self) -> Site:
+    @classmethod
+    def _ensure_default_site(cls) -> Site:
         site, _ = Site.objects.get_or_create(
-            slug=self.DEFAULT_SITE_SLUG,
+            slug=cls.DEFAULT_SITE_SLUG,
             defaults={
-                'name': self.DEFAULT_SITE_NAME,
+                'name': cls.DEFAULT_SITE_NAME,
                 'status': SiteStatusChoices.STATUS_ACTIVE,
             },
         )
         return site
 
-    def _ensure_default_tag(self) -> Tag:
+    @classmethod
+    def _ensure_default_tag(cls) -> Tag:
         tag, _ = Tag.objects.get_or_create(
-            slug=self.DEFAULT_TAG_SLUG,
+            slug=cls.DEFAULT_TAG_SLUG,
             defaults={
-                'name': self.DEFAULT_TAG_SLUG,
-                'color': self.DEFAULT_ROLE_COLOR,
+                'name': cls.DEFAULT_TAG_SLUG,
+                'color': cls.DEFAULT_ROLE_COLOR,
             },
         )
         return tag
 
-    def _ensure_role(self, slug: str) -> DeviceRole:
+    @classmethod
+    def _ensure_role(cls, slug: str) -> DeviceRole:
         role, _ = DeviceRole.objects.get_or_create(
             slug=slug,
             defaults={
                 'name': slug.replace('-', ' ').title(),
-                'color': self.DEFAULT_ROLE_COLOR,
+                'color': cls.DEFAULT_ROLE_COLOR,
             },
         )
         return role
@@ -1978,7 +1992,8 @@ class DeviceGenerator:
                 code='nic_layout_provenance_changed',
             )
 
-    def _resolve_root_nic_bay(self, device: Device, nic_def):
+    @staticmethod
+    def _resolve_root_nic_bay(device: Device, nic_def):
         """CAGE37 C12: top-level NIC slot is (device, exact nic_id, module IS NULL).
 
         Never matches a same-named nested cage inside another NIC. Duplicate or
@@ -2025,17 +2040,21 @@ class DeviceGenerator:
         Returns:
             Module instance (newly created or existing)
         """
-        from dcim.models import ModuleBay, Module, Interface
+        return self._install_nic(self.plan.pk, device, nic_def)
+
+    @classmethod
+    def _install_nic(cls, plan_id, device, nic_def):
+        from dcim.models import Module, Interface
 
         # CAGE37 C12: resolve the TOP-LEVEL NIC slot only (module IS NULL), so a
         # same-named nested cage inside another NIC can never capture this card.
-        module_bay = self._resolve_root_nic_bay(device, nic_def)
+        module_bay = cls._resolve_root_nic_bay(device, nic_def)
 
         # Occupancy check on the bay itself (not filtered by device), so a
         # wrong-device occupant is detected rather than silently ignored.
         existing_module = Module.objects.filter(module_bay=module_bay).first()
         if existing_module:
-            owned = (existing_module.custom_field_data or {}).get('hedgehog_plan_id') == str(self.plan.pk)
+            owned = (existing_module.custom_field_data or {}).get('hedgehog_plan_id') == str(plan_id)
             if (
                 existing_module.device_id != device.pk
                 or existing_module.module_type_id != nic_def.module_type_id
@@ -2056,7 +2075,7 @@ class DeviceGenerator:
             status='active',
         )
         module.custom_field_data = {
-            'hedgehog_plan_id': str(self.plan.pk),
+            'hedgehog_plan_id': str(plan_id),
         }
         module.save()
 
@@ -2561,7 +2580,8 @@ class DeviceGenerator:
 
         return mesh_interfaces, mesh_cables
 
-    def _generate_boot_mac(self, device_name: str) -> str:
+    @staticmethod
+    def _generate_boot_mac(device_name: str) -> str:
         """
         Generate deterministic boot MAC address for switch devices.
 

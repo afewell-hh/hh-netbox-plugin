@@ -60,6 +60,26 @@ class Endpoint:
     ordinal: int
     name: str
     interface: str
+    template_id: int
+    speed: int
+    zone_id: int | None = None
+    physical_port: int | None = None
+    connection_id: int | None = None
+    nic_id: int | None = None
+    port_index: int | None = None
+    lane: int | None = None
+
+
+@dataclass(frozen=True)
+class _NativePort:
+    name: str
+    number: int
+    zone_id: int
+    speed: int
+
+    def endpoint(self, category, key, ordinal, name, catalog):
+        return Endpoint(category, key, ordinal, name, self.name, catalog[self.name].pk,
+                        self.speed, self.zone_id, self.number)
 
 
 @dataclass(frozen=True)
@@ -152,15 +172,15 @@ def _zones(row, switch, expected):
                  and (not profile.supported_breakouts or mode.breakout_id in profile.supported_breakouts),
                  row, 'port', f'{zone} requires an explicit supported native port mode.')
         try:
-            ports = tuple(f'E1/{n}' for n in PortSpecification(zone.port_spec).parse())
+            ports = tuple(_NativePort(f'E1/{n}', n, zone.pk, mode.logical_speed)
+                          for n in PortSpecification(zone.port_spec).parse())
         except ValidationError as exc:
             raise Refused(_error(row, 'port', f'{zone}: {exc}')) from exc
         for port in ports:
-            _require(port not in seen, row, 'port', f'{key} zones overlap at {port}.')
-            seen.add(port)
+            _require(port.number not in seen, row, 'port', f'{key} zones overlap at {port.name}.')
+            seen.add(port.number)
         slots[zone.zone_type] = (ports, mode.logical_speed)
-    return slots, dict(InterfaceTemplate.objects.filter(device_type_id=profile.device_type_id)
-                       .values_list('name', 'type'))
+    return slots, {t.name: t for t in InterfaceTemplate.objects.filter(device_type_id=profile.device_type_id)}
 
 
 def _source(row):
@@ -175,7 +195,7 @@ def _source(row):
     name = f'{nic.nic_id}-{template.name}'
     _require(template.name.strip() and len(name) <= 64 and '{' not in name and '}' not in name,
              row, 'unsupported', 'Use an explicit NIC interface name that needs no substitution or truncation.')
-    return name, template.type
+    return name, template
 
 
 def _names(plan, local):
@@ -234,7 +254,7 @@ _NATIVE = {1: '1000base-t', 100: '100gbase-x-qsfp28'}
 
 
 def _access(row, hosts, leaves, ports, rate, types, racks):
-    source, medium = _source(row)
+    source, template = _source(row)
     expected = _NATIVE.get(rate)
     _require(rate == (1 if racks else 100), row, 'port',
              'Use native 1G management and 100G data access ports.')
@@ -248,24 +268,30 @@ def _access(row, hosts, leaves, ports, rate, types, racks):
             size, extra = divmod(len(hosts), len(leaves))
             demand = size + (i < extra)
         _require(demand <= len(ports), row, 'capacity', f'{leaf} needs {demand} ports, has {len(ports)}.')
-        if demand and (not expected or medium != expected or row.speed != rate):
+        if demand and (not expected or template.type != expected or row.speed != rate):
             problem = f'{source} is incompatible with the requested {rate}G native access port.'
         else:
-            missing = next((p for p in ports[:demand] if types.get(p) != expected), None)
+            missing = next((p.name for p in ports[:demand]
+                            if p.name not in types or types[p.name].type != expected), None)
             problem = f'{leaf} needs a compatible {rate}G template at {missing}.' if missing else None
         if problem:
             details = {'rack': racks[i].rack} if racks else {}
             errors.append(_error(row, 'port', f'{racks[i].rack}: {problem}' if racks else problem, **details))
+            offset += demand
+            continue
         for slot in range(demand):
-            yield (Endpoint('server', row.server_class.server_class_id, offset + 1, hosts[offset], source),
-                   Endpoint('leaf', row.target_switch_class.switch_class_id, i + 1, leaf, ports[slot]))
+            yield (Endpoint('server', row.server_class.server_class_id, offset + 1, hosts[offset],
+                            source, template.pk, rate, connection_id=row.pk, nic_id=row.nic_id,
+                            port_index=row.port_index),
+                   ports[slot].endpoint('leaf', row.target_switch_class.switch_class_id, i + 1, leaf, types))
             offset += 1
     if errors:
         raise Refused(*errors)
     # An unusable spare cannot be presented as free capacity. Report consumed
     # failures first so a short last rack never inherits another rack's error.
     for port in ports:
-        _require(types.get(port) == expected, row, 'port', f'Incompatible spare access template at {port}.')
+        _require(port.name in types and types[port.name].type == expected, row, 'port',
+                 f'Incompatible spare access template at {port.name}.')
 
 
 def _upstream(row, leaves, up, leaf_types, spine, render, placements):
@@ -284,8 +310,9 @@ def _upstream(row, leaves, up, leaf_types, spine, render, placements):
              f'{key} has {spine.effective_quantity} effective spines. Exactly two are required.')
     for owner, names, catalog in ((row.target_switch_class.switch_class_id, uplinks, leaf_types),
                                   (key, ports[:load], types)):
-        for name in names:
-            _require(catalog.get(name) == _NATIVE[speed], row, 'port',
+        for port in names:
+            name = port.name
+            _require(name in catalog and catalog[name].type == _NATIVE[speed], row, 'port',
                      f'Missing or incompatible {speed}G fabric template at {owner}/{name}.')
     spines = render('spine', key, 2, spine)
     placements.extend(Placement('spine', key, i, name, spine.fabric_name)
@@ -293,8 +320,8 @@ def _upstream(row, leaves, up, leaf_types, spine, render, placements):
     for i, leaf in enumerate(leaves):
         for j, uplink in enumerate(uplinks):
             s, lane = divmod(j, per_spine)
-            yield (Endpoint('leaf', row.target_switch_class.switch_class_id, i + 1, leaf, uplink),
-                   Endpoint('spine', key, s + 1, spines[s], ports[i * per_spine + lane]))
+            yield (uplink.endpoint('leaf', row.target_switch_class.switch_class_id, i + 1, leaf, leaf_types),
+                   ports[i * per_spine + lane].endpoint('spine', key, s + 1, spines[s], types))
 
 
 def _resolve(plan, local, switches):
