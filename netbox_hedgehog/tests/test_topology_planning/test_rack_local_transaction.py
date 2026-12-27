@@ -38,6 +38,11 @@ from .test_rack_local_transaction_inventory import assert_physical, assert_test_
 
 
 def _snapshot():
+    # _stored includes all unfiltered Device.tags.through rows. NetBox uses
+    # the same generic extras.TaggedItem for these models. Fail if that changes.
+    for model in (Rack, Cable, Interface):
+        if model.tags.through is not Device.tags.through:
+            raise AssertionError(f'Extend tag snapshot for {model.__name__}')
     return {**_stored(), **_rows(InventoryItem, NamingTemplate)}
 
 
@@ -96,6 +101,7 @@ def _after_first_cable(test, plan, old, seen):
                 test.assertEqual(through.get(cable_end=side)._device_id, port.device_id)
                 test.assertNotIn(pk, old[Interface])
             _gone(test, old)
+            test.assertTrue(Site.objects.filter(slug='hedgehog').exists())
             seen.append(cable.pk)
             raise Interrupted('after both ends')
         return result
@@ -203,8 +209,13 @@ class WitnessTests(ScenarioInputs, TestCase):
                 _intrusion(self, case)
                 with self.assertRaisesRegex(AssertionError, 'changed stored rows'):
                     _unchanged(self, before)
+                if case == 'missing tag':
+                    through = Device.tags.through.__name__
+                    self.assertEqual(len(before[through]) - len(_snapshot()[through]), 1)
+                    self.assertFalse(Rack.objects.get(name='rack-02').tags.exists())
                 if case == 'spare identity':
-                    # Semantic equality alone loses provenance.
+                    # Only the before/after comparison catches this. The new
+                    # global set still equals outside plus the current footprint.
                     assert_physical(self, self.plan, local=False, outside=self.outside)
             _unchanged(self, before)
 
@@ -215,6 +226,28 @@ class WitnessTests(ScenarioInputs, TestCase):
         before = _snapshot()
         seen = []
         with _after_first_cable(self, self.plan, old, seen), self.assertRaisesRegex(Interrupted, 'after both ends'):
+            DeviceGenerator(self.plan).generate_all()
+        self.assertEqual(len(seen), 1)
+        _unchanged(self, before)
+        assert_physical(self, self.plan, local=False, outside=self.outside)
+
+    def test_final_inventory_fault_after_ordinary_tagging(self):
+        self.prepare(pooled=True)
+        ordinary(self, self.plan)
+        old = _new_ids(self.outside)
+        before = _snapshot()
+        seen = []
+        original = DeviceGenerator._tag_objects
+
+        def after_tags(writer, *args, **kwargs):
+            original(writer, *args, **kwargs)
+            connections['default'].check_constraints()
+            _gone(self, old)
+            seen.append(assert_physical(self, self.plan, local=False, outside=self.outside))
+            raise Interrupted('complete pooled inventory')
+
+        with patch.object(DeviceGenerator, '_tag_objects', after_tags), \
+                self.assertRaisesRegex(Interrupted, 'complete pooled inventory'):
             DeviceGenerator(self.plan).generate_all()
         self.assertEqual(len(seen), 1)
         _unchanged(self, before)
@@ -238,6 +271,8 @@ class PrivateTransactionTests(ScenarioInputs, TestCase):
     the real ordinary creation from empty. admit() returns an immutable
     scope-bound authorization. replace(admission) owns its own savepoint.
     Refused.errors follows the existing rack_calculation diagnostic shape.
+    _cleanup is the single private destructive boundary observed by quiet().
+    Scope, ownership and busy are internal reasons, not new public diagnostics.
     """
 
     def test_private_transaction(self):
@@ -313,6 +348,8 @@ class PrivateTransactionTests(ScenarioInputs, TestCase):
         admission = self.quiet(session.admit)
         self.assertIsNotNone(admission)
         old = _new_ids(self.outside)
+        # A successful proof only stages new quantities. The old accepted
+        # counts and snapshot must stay intact, including across 7 -> 6 -> 7.
         before = _rows(GenerationState, PlanSwitchClass, Job)
         db = connections['default']
         with patch.object(db, 'check_constraints', wraps=db.check_constraints) as checked:
@@ -373,6 +410,7 @@ class PrivateTransactionTests(ScenarioInputs, TestCase):
         with self.scope() as another:
             self.refused(lambda: another.replace(admission), 'scope')
             self.refused(lambda: another.replace(None), 'scope')
+            self.refused(lambda: another.replace({'plan_id': self.plan.pk}), 'scope')
 
     def unwitnessed(self):
         self.prepare(pooled=True)
@@ -407,8 +445,15 @@ class PrivateTransactionTests(ScenarioInputs, TestCase):
                     self.assertIn('42U', errors[0]['error'])
             else:
                 errors = self.refused(session.admit, 'capacity')
-                self.assertCountEqual([(e['rack'], e['required'], e['available']) for e in errors],
-                                      [('rack-00', 3, 2)] + ([('rack-01', 3, 2)] if case == 'N1' else []))
+                racks = ['rack-00', 'rack-01'] if case == 'N1' else ['rack-00']
+                self.assertEqual([e['rack'] for e in errors], racks)
+                for error in errors:
+                    self.assertEqual((error['switch_class'], error['fabric'], error['zone']), ('l', 'management', 'oob'))
+                    self.assertIs(type(error['required']), int)
+                    self.assertIs(type(error['available']), int)
+                    self.assertEqual((error['required'], error['available']), (3, 2))
+                    self.assertIn(f"{error['rack']} needs 3 management ports on l/oob. Only 2 are available.",
+                                  error['error'])
 
     def input_drift(self):
         self.prepare()
@@ -491,6 +536,8 @@ class PrivateTransactionTests(ScenarioInputs, TestCase):
             else:
                 self.assertFalse(Site.objects.filter(slug='hedgehog').exists())
             old = _new_ids(self.outside)
+            self.assertEqual(bool(old[Device]), pooled)
+            self.assertEqual(bool(old[Cable]), pooled)
             before = _snapshot()
             admission = self.quiet(session.admit)
             seen = []
