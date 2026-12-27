@@ -181,8 +181,9 @@ class RackIdentityTests(SafetyChecks, TestCase):
         self.assert_placements(document, self.positions)
         ports = Interface.objects.filter(device__custom_field_data__hedgehog_plan_id=str(self.plan.pk),
                                          name__in=['mgmt-p0', 'mgmt-p1'])
-        self.assertCountEqual(ports.values_list('device__name', 'name', 'module__module_bay__name',
-                                               'module__module_type__model', 'type', 'cable__isnull'),
+        port_rows = ports.values_list('device__name', 'name', 'module__module_bay__name',
+                                      'module__module_type__model', 'type', 'cable_id')
+        self.assertCountEqual([(*facts, cable is None) for *facts, cable in port_rows],
                               [(host, name, 'mgmt', 'mgmt-827', '1000base-t', name == 'mgmt-p0')
                                for host in HOSTS for name in ('mgmt-p0', 'mgmt-p1')])
         attached = Interface.objects.filter(
@@ -206,6 +207,8 @@ class RackIdentityTests(SafetyChecks, TestCase):
         accepted = self._prepare(local)
         site = Site.objects.get(slug=DeviceGenerator.DEFAULT_SITE_SLUG)
         other = Site.objects.create(name='Replacement-827', slug='replacement-827')
+        if local:
+            original = self._identity(accepted, local=True)
         dispatch = self._enqueue(self.plan)
         self.assertEqual(Site.objects.filter(pk=site.pk).update(slug='original-827'), 1)
         self.assertEqual(Site.objects.filter(pk=other.pk).update(slug=site.slug), 1)
@@ -225,6 +228,18 @@ class RackIdentityTests(SafetyChecks, TestCase):
         self.assertEqual((state.job_id, state.status), (job.pk, 'failed'))
         self.assertEqual(_result(state), _result(accepted))
         self.assertEqual(self._preserved(), before)
+
+        # Reopen only the original destination, then exercise a new admitted job.
+        self.assertEqual(Site.objects.filter(pk=other.pk).update(slug=other.slug), 1)
+        self.assertEqual(Site.objects.filter(pk=site.pk).update(slug=site.slug), 1)
+        self.assertEqual(Site.objects.get(slug=DeviceGenerator.DEFAULT_SITE_SLUG), site)
+        retry = self._enqueue(self.plan)
+        self.assertNotEqual(retry.keywords['job'].pk, job.pk)
+        completed = self._run_fresh(retry)
+        self.assertEqual(completed.status, 'completed', completed.error)
+        restored = GenerationState.objects.get(plan=self.plan)
+        self.assertEqual((restored.status, restored.job_id), ('generated', completed.pk))
+        self.assertEqual(self._identity(restored, local=True), original)
 
     def test_legacy_site_rebinding_changes_resolved_target(self):
         self._site_drift(False)
