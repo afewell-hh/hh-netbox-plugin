@@ -99,9 +99,12 @@ class ManifestTests(ScenarioInputs, TestCase):
             snapshot['rack_local_v1'] = deepcopy(expected)
         reference['snapshot_digest'] = _digest(snapshot)
 
-        def compare(reason, **changes):
+        def compare(reason, *, physical=None, **changes):
             with _observe_writes() as attempts, _observe_effects(self) as callbacks:
-                result = reader.compare(**{**reference, **changes})
+                with patch.object(reader, '_matches_layout', wraps=reader._matches_layout) as checked:
+                    result = reader.compare(**{**reference, **changes})
+            if physical is not None:
+                self.assertEqual(checked.call_count, int(physical))
             self.assertEqual(attempts, [])
             callbacks.assert_not_called()
             self.assertEqual(result, reason)
@@ -142,29 +145,50 @@ class ManifestTests(ScenarioInputs, TestCase):
                 # Even when the caller's digest agrees with malformed data.
                 compare('unverified', inventory_digest=_digest(changed))
 
+        cases = ['swap', 'bad mount', 'missing spare', 'boolean', 'duplicate']
         if local:
-            for case in ('wrong pairs', 'swap', 'bad mount', 'missing spare', 'boolean', 'duplicate'):
-                with self.subTest(colluding_inputs=case), _isolated_edit():
-                    wrong = deepcopy(expected)
-                    if case == 'wrong pairs':
-                        wrong['links'][:7] = list(map(list, LEGACY))
-                        wrong['free'][wrong['free'].index('l-03/E1/2')] = 'l-02/E1/3'
-                    elif case == 'swap':
-                        first, second = wrong['links'][:2]
-                        first[1], second[1] = second[1], first[1]
-                    elif case == 'bad mount':
-                        wrong['mounts'][0][1] = 'rack-01'
-                    elif case == 'missing spare':
-                        wrong['free'].pop()
-                    elif case == 'boolean':
-                        wrong['version'] = True
-                    else:
-                        wrong['links'][0] = wrong['links'][1]
-                    projection = {**snapshot, 'rack_local_v1': wrong}
-                    GenerationState.objects.filter(pk=state.pk).update(snapshot=projection)
-                    changed = dict(layout=wrong, snapshot_digest=_digest(projection))
-                    self.seed({**reference, **changed}, site, state, counts, inventory)
-                    compare('unverified', **changed)
+            cases.append('wrong pairs')
+        for case in cases:
+            with self.subTest(colluding_inputs=case), _isolated_edit():
+                wrong = deepcopy(expected)
+                if case == 'wrong pairs':
+                    wrong['links'][:7] = list(map(list, LEGACY))
+                    wrong['free'][wrong['free'].index('l-03/E1/2')] = 'l-02/E1/3'
+                elif case == 'swap':
+                    first, second = wrong['links'][:2]
+                    first[1], second[1] = second[1], first[1]
+                elif case == 'bad mount':
+                    wrong['mounts'][0][1] = 'rack-01'
+                elif case == 'missing spare':
+                    wrong['free'].pop()
+                elif case == 'boolean':
+                    wrong['version'] = True
+                else:
+                    wrong['links'][0] = wrong['links'][1]
+                projection = {**snapshot, 'rack_local_v1': wrong} if local else snapshot
+                self.assertEqual(GenerationState.objects.filter(pk=state.pk).update(snapshot=projection), 1)
+                changed = dict(layout=wrong, snapshot_digest=_digest(projection))
+                self.seed({**reference, **changed}, site, state, counts, inventory)
+                compare('unverified', physical=True, **changed)
+
+        # A replacement baseline cannot excuse a wrong installed port.
+        for case, fields in [('medium', {'type': '1000base-t'}), ('disabled', {'enabled': False}),
+                             ('lane', {'custom_field_data': {'hedgehog_breakout_index': 0}}),
+                             ('manual speed', {'speed': 1000}), ('wrong NIC', None)]:
+            with self.subTest(reobserved=case), _isolated_edit():
+                if fields is None:
+                    port = Interface.objects.get(device__name='h-01', name='mgmt-p0')
+                    data = Interface.objects.get(device_id=port.device_id, name='data-p0')
+                    self.assertNotEqual(port.module_id, data.module_id)
+                    fields = {'module_id': data.module_id}
+                else:
+                    port = Interface.objects.get(device__name='a-01', name='E1/8')
+                    self.assertIsNone(port.cable_id)
+                self.assertEqual(Interface.objects.filter(pk=port.pk).update(**fields), 1)
+                reobserved = reader.observe(self.plan.pk)
+                self.assertNotEqual(reobserved, inventory)
+                self.seed(reference, site, state, counts, reobserved)
+                compare('unverified', physical=True, inventory_digest=_digest(reobserved))
         with _isolated_edit():
             # Exchange two port names in one rack. Even a newly fingerprinted
             # record of this graph disagrees with the predicted cable pairs.
@@ -175,11 +199,11 @@ class ManifestTests(ScenarioInputs, TestCase):
             wrong = reader.observe(self.plan.pk)
             self.assertNotEqual(wrong, inventory)
             self.seed(reference, site, state, counts, wrong)
-            compare('unverified', inventory_digest=_digest(wrong))
+            compare('unverified', physical=True, inventory_digest=_digest(wrong))
         saved = self.seed(reference, site, state, counts, inventory)
         saved.refresh_from_db()
         self.assertEqual(saved.rack_generation_id, reference['generation_id'])
-        compare('consistent')
+        compare('consistent', physical=True)
         self.assertIn('rack-local evidence', pooled_blocker(self.plan))
         self.assertIsNone(self.plan.last_generated_at)
         self.assertEqual(saved.sync_display_state(), 'snapshot_incomplete')
@@ -200,25 +224,13 @@ class ManifestTests(ScenarioInputs, TestCase):
         with _isolated_edit():
             Site.objects.filter(pk=site.pk).update(slug='moved')
             compare('unverified')
-        # Mutate the independent input while holding the saved answer fixed.
-        if local:
-            for case in ('forced-three', 'free', 'mount', 'typed', 'reversed', 'duplicate'):
-                with self.subTest(layout=case), _isolated_edit():
-                    broken = deepcopy(expected)
-                    if case == 'forced-three':
-                        broken['links'][:7] = list(map(list, LEGACY))
-                        broken['free'][broken['free'].index('l-03/E1/2')] = 'l-02/E1/3'
-                    elif case == 'free':
-                        broken['free'][0] = 'a-01/E1/7'
-                    elif case == 'mount':
-                        broken['mounts'][0][1] = 'rack-01'
-                    elif case == 'typed':
-                        broken['version'] = True
-                    elif case == 'reversed':
-                        broken['links'].reverse()
-                    else:
-                        broken['links'][1] = broken['links'][0]
-                    compare('unverified', layout=broken)
+        # Binding check only. The retained ordered design disagrees before
+        # physical inspection. A physical cable itself has no list ordinal.
+        for key in ('links', 'mounts', 'free'):
+            with self.subTest(binding_order=key):
+                broken = deepcopy(expected)
+                broken[key].reverse()
+                compare('unverified', physical=False, layout=broken)
         with _isolated_edit():
             from .test_rack_local_storage import _attempt
             _attempt(self.plan)
@@ -238,7 +250,7 @@ class ManifestTests(ScenarioInputs, TestCase):
         with _isolated_edit():
             Rack.objects.filter(name='rack-01').update(u_height=43)
             compare('unverified')
-        compare('consistent')
+        compare('consistent', physical=True)
         assert_physical(self, self.plan, local=local, outside=self.outside)
 
     def seed(self, ref, site, state, counts, inventory, *, receipt=None, attempt=None, omit_receipt=False):
