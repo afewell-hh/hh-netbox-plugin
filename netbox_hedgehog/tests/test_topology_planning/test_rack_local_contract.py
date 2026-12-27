@@ -100,8 +100,8 @@ def _export(plan):
         return json.loads(inventory.read_text()), csv_edges
 
 
-class RackLocalFixtureControls(TestCase):
-    """Exercise real existing paths with the policy explicitly OFF."""
+class PhysicalChecks:
+    """Compare installed inventory independently of the chosen policy."""
 
     def assert_edges(self, actual, expected):
         self.assertEqual(_pair_delta(actual, expected), (Counter(), Counter()))
@@ -132,11 +132,16 @@ class RackLocalFixtureControls(TestCase):
                 self.assertEqual(iface.module.module_bay.name, bay, f'wrong bay for {iface.device.name}/{iface.name}')
             else:
                 number = int(iface.name.removeprefix('E1/'))
-                self.assertEqual(iface.custom_field_data['hedgehog_physical_port'], number)
-                self.assertIsNone(iface.custom_field_data['hedgehog_breakout_index'])
+                port = f'{iface.device.name}/{iface.name}'
+                self.assertEqual(iface.custom_field_data['hedgehog_physical_port'], number, f'wrong parent {port}')
+                self.assertIsNone(iface.custom_field_data['hedgehog_breakout_index'], f'wrong lane {port}')
                 copper = iface.device.name.startswith('l-') and number <= 4
-                self.assertEqual(iface.type, '1000base-t' if copper else '100gbase-x-qsfp28')
+                self.assertEqual(iface.type, '1000base-t' if copper else '100gbase-x-qsfp28', f'wrong type {port}')
         self.assert_edges(by_cable.values(), expected)
+
+
+class RackLocalFixtureControls(PhysicalChecks, TestCase):
+    """Exercise real existing paths with the policy explicitly OFF."""
 
     def _forced_r2(self):
         plan = build_legacy_plan('R2')
@@ -223,6 +228,21 @@ class RackLocalFixtureControls(TestCase):
             with self.assertRaisesRegex(AssertionError, 'wrong bay for h-06/mgmt-p0'):
                 self.assert_terminations(plan, expected)
             transaction.set_rollback(True)
+        self.assert_terminations(plan, expected)
+
+        access = Interface.objects.get(
+            device__custom_field_data__hedgehog_plan_id=str(plan.pk), device__name='l-02', name='E1/2',
+        )
+        for fault, change in [
+            ('parent', {'custom_field_data': {**access.custom_field_data, 'hedgehog_physical_port': 3}}),
+            ('lane', {'custom_field_data': {**access.custom_field_data, 'hedgehog_breakout_index': 1}}),
+            ('type', {'type': '100gbase-x-qsfp28'}),
+        ]:
+            with self.subTest(fault=fault), transaction.atomic():
+                Interface.objects.filter(pk=access.pk).update(**change)
+                with self.assertRaisesRegex(AssertionError, f'wrong {fault} l-02/E1/2'):
+                    self.assert_terminations(plan, expected)
+                transaction.set_rollback(True)
         self.assert_terminations(plan, expected)
 
     def _assert_legacy_count(self, case, hosts, ports, count):
