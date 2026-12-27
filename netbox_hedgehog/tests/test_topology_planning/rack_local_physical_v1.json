@@ -1,0 +1,37 @@
+{
+  "schema": "diet-827-physical-deltas/v1",
+  "source": "rack_local_v1.json",
+  "source_sha256": "197a23052506b0321c90fde3c85068f48cd7bb78544f578b07ab2a73ac0d7e5e",
+  "base_case": "R2",
+  "ordering": {
+    "hosts": 10,
+    "hosts_per_rack": 1,
+    "eligible_oob": [1],
+    "naming": {
+      "rack": "rack-{index}",
+      "server": "{class}-{index}",
+      "leaf": "{class}-{index}",
+      "spine": "{class}-{index}"
+    },
+    "frontend_server_ports": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    "frontend_uplink_ports": [11, 12],
+    "spine_fabric_ports": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  },
+  "fit": {
+    "host_heights_u": [13, 14, 15],
+    "local_leaf_u": 1
+  },
+  "resize": {
+    "host_counts": [7, 6, 7]
+  },
+  "individual_changes_after_valid_opt_in": {
+    "wrong_access_medium": {"switch": "l", "port": "E1/2", "type": "100gbase-x-qsfp28"},
+    "missing_access_template": {"switch": "l", "port": "E1/2", "rename_to": "E1/99"},
+    "wrong_nic_medium": {"nic": "mgmt", "port": "p0", "type": "100gbase-x-qsfp28"},
+    "short_spine": {"switch": "m", "fabric_ports": [1, 2]},
+    "duplicate_rack": {"rack_pattern": "rack-fixed"},
+    "duplicate_leaf": {"leaf_pattern": "{class}-fixed"},
+    "equal_override": {"switch": "l", "quantity": 3},
+    "membership_only": true
+  }
+}
