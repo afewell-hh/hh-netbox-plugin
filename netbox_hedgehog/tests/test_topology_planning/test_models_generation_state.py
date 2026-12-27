@@ -434,6 +434,24 @@ class GenerationStateModelTestCase(TestCase):
                 status='generated'
             )
 
+    def test_reciprocal_generation_id_alone_blocks_ordinary_sync_and_removal(self):
+        from uuid import uuid4
+        from netbox_hedgehog.services.rack_policy import pooled_blocker
+
+        self.assertIn('rack_generation_id', {field.name for field in GenerationState._meta.fields})
+        plan = self.test_plan
+        state = GenerationState.objects.create(
+            plan=plan, snapshot=build_plan_snapshot(plan), device_count=0, interface_count=0, cable_count=0,
+        )
+        self.assertFalse(state.is_dirty())
+        self.assertIsNone(pooled_blocker(plan))
+        GenerationState.objects.filter(pk=state.pk).update(rack_generation_id=uuid4())
+        self.assertTrue(state.is_dirty())
+        self.assertEqual(state.sync_display_state(), 'snapshot_incomplete')
+        self.assertIn('rack-local evidence', pooled_blocker(plan))
+        with self.assertRaisesRegex(ProtectedError, 'rack-local history'), transaction.atomic():
+            state.delete()
+
     def test_saved_rack_evidence_survives_plan_and_bulk_state_deletion(self):
         state = GenerationState.objects.create(
             plan=self.test_plan, snapshot={'rack_local_v1': {}}, device_count=0, interface_count=0, cable_count=0,
