@@ -5,7 +5,7 @@ This command uses the DeviceGenerator service to create NetBox objects
 based on the topology plan's server and switch class definitions.
 
 Usage:
-    # Preview what would be generated (dry run)
+    # Estimate inventory (can create site/tag defaults and save quantities)
     docker compose exec netbox python manage.py generate_devices <plan_id> --preview
 
     # Actually generate devices
@@ -28,9 +28,12 @@ from django.db import transaction
 from dcim.choices import SiteStatusChoices
 from dcim.models import Site
 
-from netbox_hedgehog.models.topology_planning import TopologyPlan
+from netbox_hedgehog.models.topology_planning import GenerationState, TopologyPlan
 from netbox_hedgehog.services.device_generator import DeviceGenerator
+from netbox_hedgehog.services.rack_policy import PENDING, local_connections
 from netbox_hedgehog.utils.topology_calculations import update_plan_calculations
+
+from .rebuild_generation_snapshot import has_rack_evidence
 
 
 class Command(BaseCommand):
@@ -47,7 +50,7 @@ class Command(BaseCommand):
         parser.add_argument(
             '--preview',
             action='store_true',
-            help='Preview generation without creating objects (dry run)'
+            help='Estimate inventory. May create site/tag defaults and save calculated quantities.'
         )
 
         parser.add_argument(
@@ -67,6 +70,15 @@ class Command(BaseCommand):
             plan = TopologyPlan.objects.get(pk=plan_id)
         except TopologyPlan.DoesNotExist:
             raise CommandError(f'TopologyPlan with ID {plan_id} does not exist')
+
+        # Both CLI modes can write before DeviceGenerator checks the policy.
+        if local_connections(plan).exists():
+            raise CommandError(f'{PENDING} Use Preview rack placement on the plan page.')
+        snapshot = GenerationState.objects.filter(plan=plan).values_list('snapshot', flat=True).first()
+        if has_rack_evidence(snapshot):
+            raise CommandError(
+                f'Plan {plan.pk} has stored rack-local evidence. Review the previous inventory before replacement.'
+            )
 
         # Get or create site if specified
         site = None
@@ -140,8 +152,8 @@ class Command(BaseCommand):
             self.perform_generation(generator, plan, site)
 
     def preview_generation(self, generator, plan, site):
-        """Show what would be generated without creating objects"""
-        self.stdout.write(self.style.WARNING('\n=== PREVIEW MODE (Dry Run) ===\n'))
+        """Show estimated counts after calculation and setup."""
+        self.stdout.write(self.style.WARNING('\n=== INVENTORY ESTIMATE (quantities and defaults may be saved) ===\n'))
 
         # Calculate counts
         server_count = sum(sc.quantity for sc in plan.server_classes.all())
