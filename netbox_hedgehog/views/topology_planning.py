@@ -397,6 +397,7 @@ class TopologyPlanGenerateView(PermissionRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         if local_connections(plan).exists():
             _require_topologyplan_change_permission(request, plan)
+            TopologyPlanGenerateUpdateView._require_dcim_permissions(request, plan=plan)
             messages.error(request, RACK_PENDING)
             return redirect(plan.get_absolute_url())
         # DIET-607: rack-enabled generation requires rack DCIM permissions on
@@ -640,7 +641,8 @@ class TopologyPlanGenerateUpdateView(View):
         # Redirect to NetBox Job detail page
         return redirect(job.get_absolute_url())
 
-    def _require_dcim_permissions(self, request, plan=None):
+    @classmethod
+    def _require_dcim_permissions(cls, request, plan=None):
         """
         Enforce DCIM permissions required for device/cable generation.
 
@@ -651,7 +653,7 @@ class TopologyPlanGenerateUpdateView(View):
         Raises:
             PermissionDenied: If user lacks any required DCIM permission
         """
-        for perm in self.REQUIRED_DCIM_PERMISSIONS:
+        for perm in cls.REQUIRED_DCIM_PERMISSIONS:
             if not request.user.has_perm(perm):
                 raise PermissionDenied(
                     f"Device generation requires '{perm}' permission. "
