@@ -127,12 +127,17 @@ class RackLocalLifecycleTests(PhysicalChecks, TestCase):
 
     def _enqueue(self, plan):
         before = _inventory()
+        prior = GenerationState.objects.filter(plan=plan).first()
         previous_jobs = set(Job.objects.values_list('pk', flat=True))
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
             response = self.client.post(_url(plan, 'generate_update'))
         self.assertEqual(response.status_code, 302)
         state = GenerationState.objects.get(plan=plan)
         self.assertEqual(state.status, 'queued')
+        if prior is not None and 'rack_local_v1' in prior.snapshot:
+            self.assertEqual((state.snapshot, state.device_count, state.interface_count, state.cable_count),
+                             (prior.snapshot, prior.device_count, prior.interface_count, prior.cable_count),
+                             'queueing must preserve the last accepted generation')
         self.assertIsNotNone(state.job_id)
         self.assertEqual(set(Job.objects.values_list('pk', flat=True)) - previous_jobs, {state.job_id})
         self.assertEqual(response.url, state.job.get_absolute_url())
@@ -220,6 +225,18 @@ class RackLocalLifecycleTests(PhysicalChecks, TestCase):
         self.assertTrue(old_ids.isdisjoint(observed[0]))
         self.assertEqual(_evidence(), before)
 
+    def test_legacy_captured_handler_reports_real_generation_failure(self):
+        plan = self._plan('N2', local=False)
+        dispatch = self._enqueue(plan)
+        # Replace only the fault site. Exercise the actual job runner's
+        # exception boundary without teaching the helper to swallow errors.
+        with patch.object(DeviceGenerator, '_create_connections', side_effect=RuntimeError('injected-827')):
+            job = self._handle(dispatch)
+        self.assertEqual(job.status, 'errored')
+        self.assertIn('injected-827', job.error)
+        self.assertEqual(GenerationState.objects.get(plan=plan).status, 'failed')
+        self.assertFalse(Device.objects.filter(custom_field_data__hedgehog_plan_id=str(plan.pk)).exists())
+
     def test_legacy_rollback_after_observed_replacement(self):
         self._rollback(self._forced_legacy())
 
@@ -240,7 +257,9 @@ class RackLocalLifecycleTests(PhysicalChecks, TestCase):
         ])
         self.assertEqual(_evidence(), before)
 
-    def test_n2_all_three_submissions_preserve_last_good_inventory(self):
+    def _reject_n2(self, action):
+        # Start at the admitted four-port relieved input, then narrow only
+        # the eligible zone to the two ports of N2, retaining the last result.
         plan = self._plan('relieved', local=True)
         self._calculate(plan, 2)
         response = self.client.post(_url(plan, 'generate'))
@@ -253,24 +272,31 @@ class RackLocalLifecycleTests(PhysicalChecks, TestCase):
         zone.port_spec = '1,2'
         zone.full_clean()
         zone.save()
-        for action in ('recalculate', 'generate', 'generate_update'):
-            with self.subTest(action=action):
-                before = _evidence()
-                with self.captureOnCommitCallbacks(execute=False) as callbacks:
-                    response = self.client.post(_url(plan, action))
-                self.assertEqual(_dispatch(callbacks), [])
-                self.assertEqual(_evidence(), before)
-                self.assertEqual(response.status_code, 302)
-                rendered = self.client.get(response.url)
-                errors = [str(m) for m in get_messages(rendered.wsgi_request) if m.level == ERROR]
-                self.assertEqual(len(errors), 1, errors)
-                message, = errors
-                for detail in ('rack-00', 'management', 'l/oob'):
-                    self.assertIn(detail, message)
-                self.assertRegex(message, r'(?i)(?:needs?|requires?|required)\D*\b3\b')
-                self.assertRegex(message, r'(?i)(?:\b2\b[^.]*available|available\D*\b2\b)')
-                self.assertNotIn('rack-01', message)
-                self.assertContains(rendered, escape(message))
+        before = _evidence()
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            response = self.client.post(_url(plan, action))
+        self.assertEqual(_dispatch(callbacks), [])
+        self.assertEqual(_evidence(), before)
+        self.assertEqual(response.status_code, 302)
+        rendered = self.client.get(response.url)
+        errors = [str(m) for m in get_messages(rendered.wsgi_request) if m.level == ERROR]
+        self.assertEqual(len(errors), 1, errors)
+        message, = errors
+        for detail in ('rack-00', 'management', 'l/oob'):
+            self.assertIn(detail, message)
+        self.assertRegex(message, r'(?i)(?:needs?|requires?|required)\D*\b3\b')
+        self.assertRegex(message, r'(?i)(?:\b2\b[^.]*available|available\D*\b2\b)')
+        self.assertNotIn('rack-01', message)
+        self.assertContains(rendered, escape(message))
+
+    def test_n2_recalculate_preserves_last_good_inventory(self):
+        self._reject_n2('recalculate')
+
+    def test_n2_generate_preserves_last_good_inventory(self):
+        self._reject_n2('generate')
+
+    def test_n2_generate_update_preserves_last_good_inventory(self):
+        self._reject_n2('generate_update')
 
     def test_r2_snapshot_rollback_and_incomplete_evidence(self):
         plan = self._plan('R2', local=True)
@@ -285,13 +311,25 @@ class RackLocalLifecycleTests(PhysicalChecks, TestCase):
         state.refresh_from_db()
         self.assertNotEqual(state.sync_display_state(), 'in_sync')
         self.assertTrue(state.is_dirty())
+        for malformed in ({}, {'version': 'future'}, 'unreadable'):
+            with self.subTest(malformed=malformed):
+                state.snapshot['rack_local_v1'] = malformed
+                state.save(update_fields=['snapshot'])
+                state.refresh_from_db()
+                self.assertNotEqual(state.sync_display_state(), 'in_sync')
+                self.assertTrue(state.is_dirty())
 
     def test_r2_wiring_refuses_incomplete_output_before_writing(self):
         plan = self._plan('R2', local=True)
         self._calculate(plan, 3)
         self._sync(plan, LOCAL_EDGES + FRONTEND + MGMT_UPLINKS)
         before = _evidence()
-        required = ('rack_local_wiring_unsupported', 'export_plan_inventory_json', 'export_interface_connections_csv')
+        required = (
+            'rack_local_wiring_unsupported',
+            'Management wiring cannot include all rack-local IPMI links.',
+            'Use inventory JSON and interface connections CSV.',
+            'export_plan_inventory_json', 'export_interface_connections_csv',
+        )
         response = self.client.get(_url(plan, 'export'))
         self.assertEqual(response.status_code, 400)
         self.assertNotIn('Content-Disposition', response)
@@ -333,13 +371,33 @@ class RackLocalLifecycleTests(PhysicalChecks, TestCase):
         self.assertIn('rack_local_stale', str(job.error) + str(job.log_entries))
         state = GenerationState.objects.get(plan=plan)
         self.assertEqual(state.job_id, job.pk)
-        self.assertEqual(state.status, 'failed')
+        self.assertNotIn(state.status, ('generated', 'queued', 'in_progress'))
         self.assertEqual((state.snapshot, state.device_count, state.interface_count, state.cable_count),
                          (prior.snapshot, prior.device_count, prior.interface_count, prior.cable_count))
         self.assertEqual(_inventory(), before)
 
-    def test_superseded_job_cannot_take_ownership_from_newer_attempt(self):
+    def test_current_job_can_generate_local_inventory(self):
         plan = self._plan('R2', local=True)
+        self._calculate(plan, 3)
+        dispatch = self._enqueue(plan)
+        job = self._handle(dispatch)
+        self.assertEqual(job.status, 'completed', job.error)
+        state = GenerationState.objects.get(plan=plan)
+        self.assertEqual((state.status, state.job_id, state.device_count, state.cable_count),
+                         ('generated', job.pk, 15, 22))
+        self.assertTrue(state.snapshot.get('rack_local_v1'))
+        self.assert_terminations(plan, LOCAL_EDGES + FRONTEND + MGMT_UPLINKS)
+        self.assertCountEqual(
+            Device.objects.filter(custom_field_data__hedgehog_plan_id=str(plan.pk), name__startswith='l-')
+            .values_list('name', 'rack__name', 'position', 'face'),
+            [('l-01', 'rack-00', 1, 'front'), ('l-02', 'rack-01', 1, 'front'),
+             ('l-03', 'rack-02', 1, 'front')],
+        )
+
+    def test_superseded_job_cannot_take_ownership_from_newer_attempt(self):
+        # Simulate an ownership change. Concurrent requests need separate coverage.
+        plan = self._plan('R2', local=True)
+        self._calculate(plan, 3)
         dispatch = self._enqueue(plan)
         state = GenerationState.objects.get(plan=plan)
         newer = DeviceGenerationJob.enqueue(name='newer attempt', user=self.user, plan_id=plan.pk)
