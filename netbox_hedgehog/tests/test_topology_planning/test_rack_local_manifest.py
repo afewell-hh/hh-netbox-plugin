@@ -1,0 +1,221 @@
+"""#827 private consistency only. The physical proof and all receipts roll back."""
+from copy import deepcopy
+from datetime import timedelta
+from hashlib import sha256
+from importlib import import_module
+import json
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.test import TestCase
+from django.utils import timezone
+
+from dcim.models import Device, Interface, Rack, Site
+from netbox_hedgehog.models.topology_planning import GenerationState, RackAcceptance, RackAttempt
+from netbox_hedgehog.services.rack_policy import pooled_blocker
+from netbox_hedgehog.services.rack_transaction import proof
+from netbox_hedgehog.utils.snapshot_builder import build_plan_snapshot
+
+from .test_rack_local_boundaries import _observe_writes
+from .test_rack_local_contract import FRONTEND, LEGACY, LOCAL, MGMT_UPLINKS
+from .test_rack_local_identity import LOCAL_POSITIONS
+from .test_rack_local_physical import POOLED_SEVEN
+from .test_rack_local_transaction import INTRUSIONS, ScenarioInputs, _intrusion, _isolated_edit, _observe_effects
+from .test_rack_local_transaction_inventory import assert_physical, ordinary
+
+
+def _digest(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def _expected(local):
+    # Fixed source predictions, independent of resolver, receipt and installed ports.
+    leaves = 3 if local else 2
+    edges = (LOCAL if local else POOLED_SEVEN) + MGMT_UPLINKS[:2 * leaves] + FRONTEND
+    mounts = LOCAL_POSITIONS if local else [
+        (name, rack, u, face) if name.startswith('h-') else (name, None, None, None)
+        for name, rack, u, face in LOCAL_POSITIONS if name != 'l-03'
+    ]
+    free = ['a-01/E1/8', *(f'f-0{i}/E1/{j}' for i in (1, 2) for j in (2, 3, 4))]
+    free += [f'm-0{i}/E1/{j}' for i in (1, 2) for j in range(leaves + 1, 5)]
+    free += ['l-02/E1/4']
+    if local:
+        free += ['l-01/E1/4', 'l-03/E1/2', 'l-03/E1/3', 'l-03/E1/4']
+    return dict(version=1, mounts=list(map(list, mounts)), links=list(map(list, edges)), free=free)
+
+
+class ManifestTests(ScenarioInputs, TestCase):
+    def test_comparison(self):
+        self.prepare()
+        with proof(plan_id=self.plan.pk, actor_id=self.user.pk) as scope:
+            scope.replace(scope.admit())
+            assert_physical(self, self.plan, local=True, outside=self.outside)
+            try:
+                reader = import_module('netbox_hedgehog.services._rack_manifest')
+            except ModuleNotFoundError as exc:
+                if exc.name != 'netbox_hedgehog.services._rack_manifest':
+                    raise
+                self.fail('Missing private comparison. No receipt comparisons executed.')
+            self.exercise(reader, local=True)
+
+    def test_pooled_control(self):
+        self.prepare(pooled=True)
+        with proof(plan_id=self.plan.pk, actor_id=self.user.pk) as scope:
+            with scope.witness_pooled():
+                ordinary(self, self.plan)
+            assert_physical(self, self.plan, local=False, outside=self.outside)
+            self.exercise(import_module('netbox_hedgehog.services._rack_manifest'), local=False)
+
+    def exercise(self, reader, *, local):
+        site = Site.objects.get(slug='hedgehog')
+        expected = _expected(local)
+        mode = 'local' if local else 'pooled'
+        counts = (15, 30, 22) if local else (14, 26, 20)
+        reference = dict(plan_id=self.plan.pk, site_id=site.pk, actor_id=self.user.pk, mode=mode,
+                         generation_id=uuid4(), attempt_id=uuid4(), request_id=uuid4(), layout=expected)
+        with _observe_writes() as writes:
+            inventory = reader.observe(self.plan.pk)
+        self.assertEqual(writes, [])
+        self.assertEqual(len(inventory['interfaces']), 58 if local else 52)
+        self.assertEqual(len(inventory['ends']), 2 * counts[2])
+        self.assertEqual(len(inventory['paths']), 2 * counts[2])
+        self.assertEqual(len(inventory['racks']), 3)
+        self.assertEqual([r['id'] for r in inventory['devices']], sorted(Device.objects.values_list('pk', flat=True)))
+        # Keep the creation reference outside the saved records.
+        reference['inventory_digest'] = _digest(inventory)
+        snapshot = build_plan_snapshot(self.plan)
+        if local:
+            snapshot.pop('rack_policy_drafts')
+            snapshot['rack_local_v1'] = deepcopy(expected)
+        reference['snapshot_digest'] = _digest(snapshot)
+
+        def compare(reason, **changes):
+            with _observe_writes() as attempts, _observe_effects(self) as callbacks:
+                result = reader.compare(**{**reference, **changes})
+            self.assertEqual(attempts, [])
+            callbacks.assert_not_called()
+            self.assertEqual(result, reason)
+
+        if local:
+            GenerationState.objects.create(plan=self.plan, device_count=counts[0], interface_count=counts[1],
+                                           cable_count=counts[2], snapshot=snapshot)
+        state = GenerationState.objects.get(plan=self.plan)
+        reference.update(state_id=state.pk, accepted_at=state.generated_at)
+        compare('unverified')
+        with _isolated_edit():
+            # Partial rows cannot promote a result. No real first success is written.
+            self.seed(reference, site, state, counts, inventory, omit_receipt=True)
+            compare('unverified')
+        for key, bad in [('site_id', site.pk + 1), ('site_slug', 'copied'), ('mode', 'pooled' if local else 'local'),
+                         ('accepted_at', timezone.now() - timedelta(days=1)), ('interface_count', 58),
+                         ('snapshot_digest', '0' * 64), ('generation_id', uuid4())]:
+            with self.subTest(receipt=key), _isolated_edit():
+                self.seed(reference, site, state, counts, inventory, receipt={key: bad})
+                compare('unverified')
+        for key, bad in [('status', 'failed'), ('actor_id', self.editor.pk), ('request_id', uuid4()),
+                         ('plan', self.other), ('base_generation_id', uuid4()), ('destination', {'id': True}),
+                         ('ownership', {'empty': 1}), ('design', {'version': 1}), ('mode', 'pooled' if local else 'local')]:
+            with self.subTest(attempt=key), _isolated_edit():
+                self.seed(reference, site, state, counts, inventory, attempt={key: bad})
+                compare('unverified')
+        for key, bad in [('version', True), ('version', 2), ('devices', [None]), ('unknown', []),
+                         ('ends', inventory['ends'][:-1]), ('devices', inventory['devices'][::-1]),
+                         ('interfaces', [*inventory['interfaces'], inventory['interfaces'][0]])]:
+            with self.subTest(manifest=key), _isolated_edit():
+                changed = {**inventory, key: bad}
+                self.seed(reference, site, state, counts, changed)
+                # Even when the caller's digest agrees with malformed data.
+                compare('unverified', inventory_digest=_digest(changed))
+
+        if local:
+            for case in ('wrong pairs', 'bad mount', 'missing spare', 'boolean', 'duplicate'):
+                with self.subTest(colluding_inputs=case), _isolated_edit():
+                    wrong = deepcopy(expected)
+                    if case == 'wrong pairs':
+                        wrong['links'][:7] = list(map(list, LEGACY))
+                        wrong['free'][wrong['free'].index('l-03/E1/2')] = 'l-02/E1/3'
+                    elif case == 'bad mount':
+                        wrong['mounts'][0][1] = 'rack-01'
+                    elif case == 'missing spare':
+                        wrong['free'].pop()
+                    elif case == 'boolean':
+                        wrong['version'] = True
+                    else:
+                        wrong['links'][0] = wrong['links'][1]
+                    projection = {**snapshot, 'rack_local_v1': wrong}
+                    GenerationState.objects.filter(pk=state.pk).update(snapshot=projection)
+                    changed = dict(layout=wrong, snapshot_digest=_digest(projection))
+                    self.seed({**reference, **changed}, site, state, counts, inventory)
+                    compare('unverified', **changed)
+        saved = self.seed(reference, site, state, counts, inventory)
+        saved.refresh_from_db()
+        self.assertEqual(saved.rack_generation_id, reference['generation_id'])
+        compare('consistent')
+        self.assertIn('rack-local evidence', pooled_blocker(self.plan))
+        self.assertIsNone(self.plan.last_generated_at)
+        self.assertEqual(saved.sync_display_state(), 'snapshot_incomplete')
+        for key, bad in [('generation_id', uuid4()), ('attempt_id', uuid4()), ('site_id', True),
+                         ('plan_id', self.other.pk), ('state_id', state.pk + 1), ('snapshot_digest', '0' * 64),
+                         ('inventory_digest', '1' * 64)]:
+            with self.subTest(reference=key):
+                compare('unverified', **{key: bad})
+        for key, bad in [('snapshot', {}), ('status', 'failed'), ('rack_generation_id', None),
+                         ('device_count', 40), ('mismatch_report', [{}])]:
+            with self.subTest(state=key), _isolated_edit():
+                self.assertEqual(GenerationState.objects.filter(pk=saved.pk).update(**{key: bad}), 1)
+                compare('unverified')
+        with _isolated_edit():
+            Site.objects.filter(pk=site.pk).update(slug='moved')
+            compare('unverified')
+        # Mutate the independent input while holding the saved answer fixed.
+        if local:
+            for case in ('forced-three', 'free', 'mount', 'typed', 'reversed', 'duplicate'):
+                with self.subTest(layout=case), _isolated_edit():
+                    broken = deepcopy(expected)
+                    if case == 'forced-three':
+                        broken['links'][:7] = list(map(list, LEGACY))
+                        broken['free'][broken['free'].index('l-03/E1/2')] = 'l-02/E1/3'
+                    elif case == 'free':
+                        broken['free'][0] = 'a-01/E1/7'
+                    elif case == 'mount':
+                        broken['mounts'][0][1] = 'rack-01'
+                    elif case == 'typed':
+                        broken['version'] = True
+                    elif case == 'reversed':
+                        broken['links'].reverse()
+                    else:
+                        broken['links'][1] = broken['links'][0]
+                    compare('unverified', layout=broken)
+        for case in INTRUSIONS:
+            with self.subTest(inventory=case), _isolated_edit():
+                _intrusion(self, case)
+                compare('unverified')
+        cell = self.plan.locality_ranges.filter(port_count=3).first()
+        with _isolated_edit():
+            self.plan.locality_ranges.filter(pk=cell.pk).update(physical_sequence=cell.physical_sequence[::-1])
+            compare('unverified')
+        with _isolated_edit():
+            Interface.objects.filter(device__name='a-01', name='E1/8').update(enabled=False)
+            compare('unverified')
+        with _isolated_edit():
+            Rack.objects.filter(name='rack-01').update(u_height=43)
+            compare('unverified')
+        compare('consistent')
+        assert_physical(self, self.plan, local=local, outside=self.outside)
+
+    def seed(self, ref, site, state, counts, inventory, *, receipt=None, attempt=None, omit_receipt=False):
+        mode = ref['mode']
+        data = dict(id=ref['attempt_id'], plan=self.plan, mode=mode, request_id=ref['request_id'],
+                    actor_id=self.user.pk, design=ref['layout'], destination={'id': site.pk, 'slug': site.slug},
+                    ownership={'empty': True}, status='succeeded', finished_at=timezone.now())
+        # Only synthetic evidence has a backdated admission. No generator clock is patched.
+        with patch('django.utils.timezone.now', return_value=state.generated_at - timedelta(seconds=1)):
+            owner = RackAttempt.objects.create(**{**data, **(attempt or {})})
+        self.assertEqual(GenerationState.objects.filter(pk=state.pk).update(rack_generation_id=ref['generation_id']), 1)
+        if not omit_receipt:
+            values = dict(generation_id=ref['generation_id'], attempt=owner, state=state, plan=self.plan,
+                          device_count=counts[0], interface_count=counts[1], cable_count=counts[2],
+                          mode=mode, site_id=site.pk, site_slug=site.slug, accepted_at=state.generated_at,
+                          manifest=inventory, snapshot_digest=ref['snapshot_digest'])
+            RackAcceptance.objects.create(**{**values, **(receipt or {})})
+        return state
