@@ -1,0 +1,69 @@
+{
+  "schema": "diet-827-synthetic-input/v1",
+  "plan": "rack-local-827",
+  "manufacturer": "Synthetic-827",
+  "naming": {
+    "rack": "rack-{index:02d}",
+    "server": "{class}-{index:02d}",
+    "leaf": "{class}-{index:02d}",
+    "spine": "{class}-{index:02d}"
+  },
+  "rack": {"height": 42, "face": "front", "hosts_per_rack": 3, "first_host_u": 42, "local_leaf_u": 1},
+  "host": {"class": "h", "height": 1, "model": "host-827"},
+  "interfaces": {
+    "1": {"type": "1000base-t", "breakout": "1x1g"},
+    "100": {"type": "100gbase-x-qsfp28", "breakout": "1x100g"}
+  },
+  "topology_mode": "spine-leaf",
+  "fabric_class": "managed",
+  "allocation": "sequential",
+  "switches": {
+    "l": {
+      "fabric": "management", "role": "server-leaf", "model": "access-827", "height": 1,
+      "override": null, "native_speed": 1,
+      "zones": {
+        "oob": {"ports": [1, 2, 3, 4], "gbps": 1},
+        "uplink": {"ports": [5, 6], "gbps": 100}
+      }
+    },
+    "a": {
+      "fabric": "frontend", "role": "server-leaf", "model": "shared-827", "height": 1,
+      "override": 1, "native_speed": 100,
+      "zones": {
+        "server": {"ports": [1, 2, 3, 4, 5, 6, 7, 8], "gbps": 100},
+        "uplink": {"ports": [9, 10], "gbps": 100}
+      }
+    },
+    "m": {
+      "fabric": "management", "role": "spine", "model": "spine-827", "height": 1,
+      "override": 2, "native_speed": 100,
+      "zones": {"fabric": {"ports": [1, 2, 3, 4], "gbps": 100}}
+    },
+    "f": {
+      "fabric": "frontend", "role": "spine", "model": "spine-827", "height": 1,
+      "override": 2, "native_speed": 100,
+      "zones": {"fabric": {"ports": [1, 2, 3, 4], "gbps": 100}}
+    }
+  },
+  "connections": {
+    "management": {
+      "nic": "mgmt", "model": "mgmt-827", "template": "p0", "port_index": 0,
+      "port_type": "ipmi", "gbps": 1, "target": "l/oob",
+      "type": "unbundled", "ports": 1, "distribution": "same-switch",
+      "rack_policy": "one-local"
+    },
+    "frontend": {
+      "nic": "data", "model": "data-827", "template": "p0", "port_index": 0,
+      "port_type": "data", "gbps": 100, "target": "a/server",
+      "type": "unbundled", "ports": 1, "distribution": "same-switch",
+      "rack_policy": ""
+    }
+  },
+  "cases": {
+    "R2": {"hosts": 7, "eligible_oob": [1, 2, 3, 4]},
+    "N1": {"hosts": 7, "eligible_oob": [1, 2]},
+    "N2": {"hosts": 4, "eligible_oob": [1, 2]},
+    "relieved": {"hosts": 4, "eligible_oob": [1, 2, 3, 4]},
+    "shrink": {"hosts": 6, "eligible_oob": [1, 2, 3, 4]}
+  }
+}
