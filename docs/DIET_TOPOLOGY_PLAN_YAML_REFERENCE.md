@@ -52,7 +52,9 @@ before importing again. If the plan still reports unverified rack-local evidence
 preserve its inventory for review. Clearing the choice does not permit overwriting
 that evidence, even with `--clean` or `--prune`.
 
-With `--all`, a protected case blocks the whole batch. A `--dry-run` rehearses
+With `--all`, a protected case blocks the whole batch before any case is applied.
+If a later case fails during import, changes to earlier cases roll back too.
+A `--dry-run` rehearses
 the import in a transaction and rolls it back, preserving existing plans and their
 generation records.
 

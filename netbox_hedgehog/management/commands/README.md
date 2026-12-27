@@ -15,6 +15,13 @@ This command is idempotent and covers all bundled DeviceTypes, BreakoutOptions,
 NIC/transceiver ModuleTypes, and bundled switch profiles. It is the only command
 that should appear in bootstrap or reset scripts.
 
+Bootstrap also checks for obsolete switch types from older installations.
+If removing an obsolete type would change a plan with an active rack policy
+or saved rack-local evidence, bootstrap stops before removal. Preserve the
+inventory and review the affected plans before retrying. The optional
+`--retire-legacy` cleanup can remove devices and cables across plans, so a
+protected plan anywhere blocks that cleanup when retired types are present.
+
 ### Supporting Commands (called by load_diet_reference_data)
 
 - `import_fabric_profiles` — loads bundled switch profiles from `fabric_profiles/`

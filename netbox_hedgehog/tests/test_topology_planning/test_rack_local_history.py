@@ -32,7 +32,7 @@ from .test_rack_local_transaction_inventory import assert_physical, assert_test_
 
 
 @contextmanager
-def _no_writes(test, error, pattern='rack'):
+def _no_writes(test, error, pattern='rack-local history'):
     """Stop even the first mutation in a negative case, including inside a savepoint."""
     assert_test_target(test)
     before = _stored()
@@ -42,8 +42,8 @@ def _no_writes(test, error, pattern='rack'):
             test.fail(f'Unexpected write before refusal {sql[:100]}')
         return execute(sql, params, many, context)
 
-    with test.assertRaisesRegex(error, pattern), transaction.atomic(), connection.execute_wrapper(tripwire):
-        yield
+    with test.assertRaisesRegex(error, pattern) as refused, transaction.atomic(), connection.execute_wrapper(tripwire):
+        yield refused
     test.assertEqual(_stored(), before)
 
 
@@ -82,6 +82,15 @@ class HistoryTests(TestCase):
         with _no_writes(self, ProtectedError):
             self.plan.delete()
 
+    def test_collector_cannot_bypass_the_choice_on_a_stale_instance(self):
+        from django.db.models.deletion import Collector
+
+        collector = Collector(using=connection.alias)
+        collector.collect([self.management])
+        self._choose(self.plan, LOCAL)
+        with _no_writes(self, ProtectedError):
+            collector.delete()
+
     def test_stale_connection_cannot_erase_live_choice(self):
         self._choose(self.plan, LOCAL)
         self.assertEqual(self.management.rack_policy, '')
@@ -94,6 +103,17 @@ class HistoryTests(TestCase):
         self.assertGreater(rows.count(), 1)
         with _no_writes(self, ProtectedError):
             rows.delete()
+
+    def test_parent_cannot_cascade_away_management_choice(self):
+        self._choose(self.plan, LOCAL)
+        parent = self.plan.server_classes.get()
+        self.assertTrue(parent.connections.filter(rack_policy='').exists())
+        self.assertTrue(parent.connections.filter(rack_policy=LOCAL).exists())
+        # The NIC's existing PROTECT fires during collection, before pre_delete.
+        # Check that it actually protects the management row.
+        with _no_writes(self, ProtectedError, pattern='protected foreign keys') as refused:
+            parent.delete()
+        self.assertIn(self.management, refused.exception.protected_objects)
 
     def test_active_choice_protects_prior_pooled_state(self):
         self._choose(self.plan, LOCAL)
@@ -171,7 +191,7 @@ class HistoryTests(TestCase):
             with _no_writes(self, TestCaseValidationError):
                 runner.apply_all_cases(root=root)
 
-    def _command(self, command, *args, pattern='rack'):
+    def _command(self, command, *args, pattern='rack-local history'):
         with _no_writes(self, CommandError, pattern):
             call_command(command, *args, stdout=StringIO())
 
@@ -187,6 +207,17 @@ class HistoryTests(TestCase):
         GenerationState.objects.filter(pk__in=[self.control.pk, self.state.pk]).update(
             status=GenerationStatusChoices.QUEUED)
         self._command('reset_orphaned_generation_states', '--no-input')
+
+    def test_orphan_reset_is_scoped_to_the_selected_ordinary_plan(self):
+        self._mark()
+        GenerationState.objects.filter(pk__in=[self.control.pk, self.state.pk]).update(
+            status=GenerationStatusChoices.QUEUED)
+        before = GenerationState.objects.filter(pk=self.state.pk).values().get()
+        call_command('reset_orphaned_generation_states', '--plan', str(self.other.pk),
+                     '--no-input', stdout=StringIO())
+        self.control.refresh_from_db()
+        self.assertEqual(self.control.status, GenerationStatusChoices.FAILED)
+        self.assertEqual(GenerationState.objects.filter(pk=self.state.pk).values().get(), before)
 
     def test_zero_plan_never_widens_to_global(self):
         GenerationState.objects.filter(pk=self.control.pk).update(status=GenerationStatusChoices.QUEUED)
@@ -228,6 +259,22 @@ class HistoryTests(TestCase):
 
 
 class CasePreviewTests(TestCase):
+    def test_late_ordinary_ownership_conflict_rolls_back_first_case(self):
+        assert_test_target(self)
+        build_legacy_plan('R2')
+        with TemporaryDirectory() as root:
+            # Two different owners want the same name. The first can only
+            # conflict with the second after its own plan has been inserted.
+            for case_id in ('first', 'second'):
+                doc = _document(1)
+                doc['meta']['case_id'] = case_id
+                Path(root, case_id + '.yaml').write_text(yaml.safe_dump(doc))
+            before = _state()
+            with _observe_writes() as writes, self.assertRaisesRegex(TestCaseValidationError, 'ownership_conflict'):
+                runner.apply_all_cases(root=root, reference_mode='require')
+            self.assertTrue(any('INSERT' in sql and 'topologyplan' in sql for sql in writes))
+            self.assertEqual(_state(), before)
+
     def test_preview_retains_existing_plan_state_and_reference_rows(self):
         assert_test_target(self)
         build_legacy_plan('R2')
