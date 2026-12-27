@@ -62,6 +62,24 @@ def _observe(method):
         yield calls
 
 
+@contextmanager
+def _fail_after_job_insert():
+    """Let NetBox persist a real Job, then interrupt submission before dispatch."""
+    original = Job.save
+    inserted = []
+
+    def save(job, *args, **kwargs):
+        adding = job._state.adding
+        result = original(job, *args, **kwargs)
+        if adding:
+            inserted.append(Job.objects.values('pk', 'user_id', 'name').get(pk=job.pk))
+            raise RuntimeError('submission-827')
+        return result
+
+    with patch.object(Job, 'save', autospec=True, side_effect=save):
+        yield inserted
+
+
 class SafetyChecks(PhysicalChecks):
     # Reuse the reviewed dispatch observer and handler without inheriting tests.
     _enqueue = lifecycle.RackLocalLifecycleTests._enqueue
@@ -132,12 +150,20 @@ class SafetyChecks(PhysicalChecks):
         self._actor(rights=())
         self.assertIsNone(self.plan.switch_classes.get(switch_class_id='l').calculated_quantity)
         before = _drafts()
+        switches = _rows(PlanSwitchClass)['PlanSwitchClass']
         with self.captureOnCommitCallbacks(execute=False) as callbacks, _observe('__init__') as writer:
             self._calculate(self.plan, expected)
         writer.assert_not_called()
         self.assertEqual(_dispatch(callbacks), [])
         self.assertEqual(_drafts(), before)
-        self.assertFalse(self.other.switch_classes.exclude(calculated_quantity=None).exists())
+        updated = _rows(PlanSwitchClass)['PlanSwitchClass']
+        for row in updated:
+            if row['plan_id'] == self.plan.pk:
+                self.assertIsNotNone(row.pop('calculated_quantity'))
+        for row in switches:
+            if row['plan_id'] == self.plan.pk:
+                self.assertIsNone(row.pop('calculated_quantity'))
+        self.assertEqual(updated, switches)
 
     def _owned_racks(self):
         return Rack.objects.filter(tags__slug=DeviceGenerator.DEFAULT_TAG_SLUG,
@@ -189,9 +215,8 @@ class SafetyChecks(PhysicalChecks):
             after_change = _stored(), _rows(DeviceType, InterfaceTemplate)
             current = build_plan_snapshot(state.plan)
             if local:
-                if case != 'access_template':
-                    self.assertIsInstance(current.get('rack_local_v1'), dict)
-                    self.assertTrue(current['rack_local_v1'])
+                self.assertIsInstance(current.get('rack_local_v1'), dict)
+                self.assertTrue(current['rack_local_v1'])
                 self.assertNotEqual(current.get('rack_local_v1'), accepted.snapshot['rack_local_v1'])
                 self.assertTrue(state.is_dirty())
                 self.assertNotEqual(state.sync_display_state(), 'in_sync')
@@ -266,9 +291,27 @@ class LegacySafetyControls(SafetyChecks, TestCase):
                          {'server_classes', 'switch_classes', 'connections', 'port_zones', 'mclag_domains'})
 
     def test_legacy_snapshot_and_isolated_input_changes(self):
+        # Characterize the current five-section comparison. These omissions
+        # are exactly why it cannot establish a rack-local result.
         for case in ('nic', 'host_height', 'access_template'):
             with self.subTest(change=case):
                 self._snapshot_change(case, self.spare, self.prior, local=False)
+
+    def test_untagged_occupant_fixture_has_matching_plan_id(self):
+        self._occupant(matching_id=True)
+        self.assertEqual(self._owned_racks().get(name='rack-00').devices.count(), 4)
+
+    def test_submission_fault_observes_real_insert_before_raising(self):
+        # Fixture check only. This savepoint belongs to the test. The policy-on
+        # POST must perform its own recovery without this savepoint.
+        before = _stored()
+        with self.captureOnCommitCallbacks(execute=False) as callbacks, _fail_after_job_insert() as inserted:
+            with self.assertRaisesRegex(RuntimeError, 'submission-827'), transaction.atomic():
+                DeviceGenerationJob.enqueue(name='fixture-827', user=self.user, plan_id=self.plan.pk)
+        self.assertEqual(len(inserted), 1)
+        self.assertEqual((inserted[0]['name'], inserted[0]['user_id']), ('fixture-827', self.user.pk))
+        self.assertEqual(_dispatch(callbacks), [])
+        self.assertEqual(_stored(), before)
 
     def test_revoke_one_right_after_real_queue_admission(self):
         dispatch = self._enqueue(self.plan)
@@ -450,7 +493,7 @@ class LocalAdmissionTests(SafetyChecks, TestCase):
         self._worker_refusal(lambda: self._revoke('dcim.delete_rack'), r'dcim\.delete_rack')
 
     def test_worker_rechecks_plan_scope(self):
-        self._worker_refusal(self._rescope, r'(?i)change_topologyplan|permission denied')
+        self._worker_refusal(self._rescope, r'change_topologyplan')
 
     def test_worker_rechecks_foreign_occupant(self):
         self._worker_refusal(lambda: self._occupant(matching_id=False), r'rack-00.*manual-827')
@@ -483,10 +526,12 @@ class LocalAdmissionTests(SafetyChecks, TestCase):
         self._accepted()
         before = _stored()
         with self.captureOnCommitCallbacks(execute=False) as callbacks, _observe('__init__') as writer:
-            with patch.object(DeviceGenerationJob, 'enqueue', side_effect=RuntimeError('submission-827')) as attempt:
+            with _fail_after_job_insert() as inserted:
                 response = self.client.post(_url(self.plan, 'generate_update'))
-        attempt.assert_called_once()
-        self.assertEqual(attempt.call_args.kwargs['plan_id'], self.plan.pk)
+        self.assertEqual(len(inserted), 1)
+        self.assertEqual(inserted[0]['user_id'], self.user.pk)
+        self.assertIn(self.plan.name, inserted[0]['name'])
+        self.assertFalse(Job.objects.filter(pk=inserted[0]['pk']).exists())
         writer.assert_not_called()
         self.assertEqual(_dispatch(callbacks), [])
         self.assertEqual(_stored(), before)
@@ -495,7 +540,10 @@ class LocalAdmissionTests(SafetyChecks, TestCase):
         page = self.client.get(response.url)
         errors = [str(m) for m in get_messages(page.wsgi_request) if m.level == ERROR]
         self.assertEqual(len(errors), 1, errors)
-        self.assertRegex(errors[0], r'(?i)queue|submit|schedule')
+        self.assertRegex(errors[0], (
+            r'(?i)(?:cannot|failed|unable|could not).*?(?:queue|submit|schedule)'
+            r'|(?:queue|submission|scheduling).*failed'
+        ))
         self.assertContains(page, escape(errors[0]))
 
     def test_local_snapshot_detects_individual_identity_changes(self):
