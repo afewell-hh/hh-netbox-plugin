@@ -101,10 +101,8 @@ def _check_new_children(plan, rows):
         refuse('ownership')
 
 
-def capture(plan, *, roots=None):
-    """At creation compare the roots returned by the writer. Before replacement
-    compare the entire recaptured value to the one stored in the proof scope.
-    """
+def inventory_rows(plan, *, roots=None):
+    """Read and check the bounded graph in the caller's transaction."""
     match = {'custom_field_data__hedgehog_plan_id': str(plan.pk)}
     rows = {model: locked(model.objects.filter(**match)) for model in (Rack, Device, Cable)}
     rows[PlanLocalityRange] = locked(PlanLocalityRange.objects.filter(plan=plan))
@@ -156,7 +154,15 @@ def capture(plan, *, roots=None):
         tags.extend(assignments)
     rows[TaggedItem] = tags
     _check_dependents(rows)
+    return rows
+
+
+def capture(plan, *, roots=None):
+    """Keep the existing transient proof distinct from versioned evidence."""
+    rows = inventory_rows(plan, roots=roots)
+    if rows is None:
+        return None
     records = tuple((model._meta.label, frozen([
         {f.attname: getattr(obj, f.attname) for f in model._meta.concrete_fields} for obj in objects
     ])) for model, objects in rows.items())
-    return Footprint(_ids(rows[Rack]), devices, cables, _ids(rows[PlanLocalityRange]), records)
+    return Footprint(_ids(rows[Rack]), _ids(rows[Device]), _ids(rows[Cable]), _ids(rows[PlanLocalityRange]), records)

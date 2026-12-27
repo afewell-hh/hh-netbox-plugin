@@ -7,11 +7,12 @@ import json
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
-from dcim.models import Device, Interface, Rack, Site
-from netbox_hedgehog.models.topology_planning import GenerationState, RackAcceptance, RackAttempt
+from dcim.models import Cable, CablePath, CableTermination, Device, Interface, Module, ModuleBay, Rack, Site
+from netbox_hedgehog.models.topology_planning import GenerationState, PlanLocalityRange, RackAcceptance, RackAttempt
 from netbox_hedgehog.services.rack_policy import pooled_blocker
 from netbox_hedgehog.services.rack_transaction import proof
 from netbox_hedgehog.utils.snapshot_builder import build_plan_snapshot
@@ -80,7 +81,16 @@ class ManifestTests(ScenarioInputs, TestCase):
         self.assertEqual(len(inventory['ends']), 2 * counts[2])
         self.assertEqual(len(inventory['paths']), 2 * counts[2])
         self.assertEqual(len(inventory['racks']), 3)
-        self.assertEqual([r['id'] for r in inventory['devices']], sorted(Device.objects.values_list('pk', flat=True)))
+        groups = dict(devices=Device, racks=Rack, interfaces=Interface, cables=Cable, paths=CablePath,
+                      ends=CableTermination, bays=ModuleBay, modules=Module, locality=PlanLocalityRange,
+                      tags=Device.tags.through)
+        self.assertEqual(set(inventory), {'version', *groups})
+        for key, model in groups.items():
+            with self.subTest(group=key):
+                self.assertEqual([r['id'] for r in inventory[key]], sorted(model.objects.values_list('pk', flat=True)))
+                for row in inventory[key]:
+                    self.assertEqual(set(row), {'id', 'digest'})
+                    self.assertRegex(row['digest'], r'^[a-f0-9]{64}$')
         # Keep the creation reference outside the saved records.
         reference['inventory_digest'] = _digest(inventory)
         snapshot = build_plan_snapshot(self.plan)
@@ -118,7 +128,12 @@ class ManifestTests(ScenarioInputs, TestCase):
             with self.subTest(attempt=key), _isolated_edit():
                 self.seed(reference, site, state, counts, inventory, attempt={key: bad})
                 compare('unverified')
-        for key, bad in [('version', True), ('version', 2), ('devices', [None]), ('unknown', []),
+        for version in (True, 2):
+            with self.subTest(sql_version=version):
+                with self.assertRaises(IntegrityError) as caught, transaction.atomic():
+                    self.seed(reference, site, state, counts, {**inventory, 'version': version})
+                self.assertEqual(caught.exception.__cause__.diag.constraint_name, 'rack_receipt_shape')
+        for key, bad in [('devices', [None]), ('unknown', []), ('version', 1.0),
                          ('ends', inventory['ends'][:-1]), ('devices', inventory['devices'][::-1]),
                          ('interfaces', [*inventory['interfaces'], inventory['interfaces'][0]])]:
             with self.subTest(manifest=key), _isolated_edit():
@@ -128,12 +143,15 @@ class ManifestTests(ScenarioInputs, TestCase):
                 compare('unverified', inventory_digest=_digest(changed))
 
         if local:
-            for case in ('wrong pairs', 'bad mount', 'missing spare', 'boolean', 'duplicate'):
+            for case in ('wrong pairs', 'swap', 'bad mount', 'missing spare', 'boolean', 'duplicate'):
                 with self.subTest(colluding_inputs=case), _isolated_edit():
                     wrong = deepcopy(expected)
                     if case == 'wrong pairs':
                         wrong['links'][:7] = list(map(list, LEGACY))
                         wrong['free'][wrong['free'].index('l-03/E1/2')] = 'l-02/E1/3'
+                    elif case == 'swap':
+                        first, second = wrong['links'][:2]
+                        first[1], second[1] = second[1], first[1]
                     elif case == 'bad mount':
                         wrong['mounts'][0][1] = 'rack-01'
                     elif case == 'missing spare':
@@ -147,6 +165,17 @@ class ManifestTests(ScenarioInputs, TestCase):
                     changed = dict(layout=wrong, snapshot_digest=_digest(projection))
                     self.seed({**reference, **changed}, site, state, counts, inventory)
                     compare('unverified', **changed)
+        with _isolated_edit():
+            # Exchange two port names in one rack. Even a newly fingerprinted
+            # record of this graph disagrees with the predicted cable pairs.
+            ports = Interface.objects.filter(device__name='l-01')
+            first, second = (ports.get(name=f'E1/{n}').pk for n in (1, 2))
+            for pk, name in ((first, 'temporary'), (second, 'E1/1'), (first, 'E1/2')):
+                self.assertEqual(ports.filter(pk=pk).update(name=name), 1)
+            wrong = reader.observe(self.plan.pk)
+            self.assertNotEqual(wrong, inventory)
+            self.seed(reference, site, state, counts, wrong)
+            compare('unverified', inventory_digest=_digest(wrong))
         saved = self.seed(reference, site, state, counts, inventory)
         saved.refresh_from_db()
         self.assertEqual(saved.rack_generation_id, reference['generation_id'])
@@ -155,7 +184,7 @@ class ManifestTests(ScenarioInputs, TestCase):
         self.assertIsNone(self.plan.last_generated_at)
         self.assertEqual(saved.sync_display_state(), 'snapshot_incomplete')
         for key, bad in [('generation_id', uuid4()), ('attempt_id', uuid4()), ('site_id', True),
-                         ('plan_id', self.other.pk), ('state_id', state.pk + 1), ('snapshot_digest', '0' * 64),
+                         ('plan_id', self.other.pk), ('accepted_at', None), ('state_id', state.pk + 1), ('snapshot_digest', '0' * 64),
                          ('inventory_digest', '1' * 64)]:
             with self.subTest(reference=key):
                 compare('unverified', **{key: bad})
@@ -164,6 +193,10 @@ class ManifestTests(ScenarioInputs, TestCase):
             with self.subTest(state=key), _isolated_edit():
                 self.assertEqual(GenerationState.objects.filter(pk=saved.pk).update(**{key: bad}), 1)
                 compare('unverified')
+        with _isolated_edit():
+            from .test_rack_local_storage import _decision
+            _decision(self.plan)
+            compare('unverified')
         with _isolated_edit():
             Site.objects.filter(pk=site.pk).update(slug='moved')
             compare('unverified')
@@ -186,13 +219,18 @@ class ManifestTests(ScenarioInputs, TestCase):
                     else:
                         broken['links'][1] = broken['links'][0]
                     compare('unverified', layout=broken)
+        with _isolated_edit():
+            from .test_rack_local_storage import _attempt
+            _attempt(self.plan)
+            compare('unverified')
         for case in INTRUSIONS:
             with self.subTest(inventory=case), _isolated_edit():
                 _intrusion(self, case)
                 compare('unverified')
         cell = self.plan.locality_ranges.filter(port_count=3).first()
         with _isolated_edit():
-            self.plan.locality_ranges.filter(pk=cell.pk).update(physical_sequence=cell.physical_sequence[::-1])
+            self.assertEqual(self.plan.locality_ranges.filter(pk=cell.pk).update(
+                physical_sequence=cell.physical_sequence[::-1]), 1)
             compare('unverified')
         with _isolated_edit():
             Interface.objects.filter(device__name='a-01', name='E1/8').update(enabled=False)
