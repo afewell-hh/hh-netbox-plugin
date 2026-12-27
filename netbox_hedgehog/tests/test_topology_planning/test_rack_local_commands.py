@@ -4,16 +4,18 @@ from io import StringIO
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import transaction
 from django.test import TestCase
 
 from dcim.models import CableTermination, DeviceRole, RackReservation, Site
 
 from netbox_hedgehog.models.topology_planning import GenerationState, TopologyPlan
 from netbox_hedgehog.services.device_generator import DeviceGenerator
+from netbox_hedgehog.utils.topology_calculations import update_plan_calculations
 
 from . import test_rack_local_drafts as drafts
 from . import test_rack_local_lifecycle as lifecycle
-from .test_rack_local_authoring import LOCAL
+from .test_rack_local_authoring import LOCAL as POLICY
 from .test_rack_local_boundaries import _observe_writes, _state
 from .test_rack_local_lifecycle import _dispatch, _rows
 from .test_rack_local_safety import _observe
@@ -48,15 +50,29 @@ class CommandBoundaryTests(TestCase):
             self.assertTrue(evidence['dirty'] and evidence['display'] != 'in_sync', evidence)
         self.assertEqual((changed, writes, cleanup.call_count, _dispatch(callbacks)), ([], [], 0, []), evidence)
         self.assertIsInstance(error, CommandError if command else ValidationError)
-        self.assertRegex(str(error), r'(?i)rack[-_ ]local|one[- ]local|one management switch per occupied rack')
+        # A calculation error (e.g. rack_local_capacity) must never count
+        # as the intended refusal. The CLI must translate to CommandError.
+        if plan is None:
+            self.assertIn('This draft requires one management switch per occupied rack.', str(error))
+            self.assertIn('Rack-local generation and exports are unavailable.', str(error))
+        else:
+            self.assertRegex(str(error), r'(?i)rack[- ]local')
+            self.assertRegex(str(error), r'(?i)rebuild|snapshot')
         if not command:
             self.assertEqual(error.code, 'rack_local_unsupported')
 
     def _generate(self, *, preview, site=None):
         plan = self._plan('R2', local=True)
+        # Establish real feasibility, then undo that successful calculation
+        # before measuring the command and any transient writes it attempts.
+        with transaction.atomic():
+            result = update_plan_calculations(plan)
+            self.assertEqual(result['errors'], [])
+            self.assertEqual(result['summary']['l']['effective'], 3)
+            self.assertEqual(plan.switch_classes.get(switch_class_id='l').calculated_quantity, 3)
+            transaction.set_rollback(True)
         self.assertFalse(plan.switch_classes.exclude(calculated_quantity=None).exists())
-        if site:
-            self.assertFalse(Site.objects.filter(slug=site).exists())
+        self.assertFalse(Site.objects.filter(slug=site or 'hedgehog').exists())
         self._refusal(lambda: call_command('generate_devices', plan.pk, preview=preview,
                                            site=site, stdout=StringIO()))
 
@@ -79,7 +95,7 @@ class CommandBoundaryTests(TestCase):
     def test_existing_generator_rechecks_intent(self):
         plan = self._plan('R2', local=False)
         writer = DeviceGenerator(plan)
-        self._choose(plan, LOCAL)
+        self._choose(plan, POLICY)
         self._refusal(writer.generate_all, command=False)
 
     def _pooled(self):
@@ -110,7 +126,7 @@ class CommandBoundaryTests(TestCase):
             GenerationState.objects.create(plan=TopologyPlan.objects.create(name='other-827'),
                                            device_count=0, interface_count=0, cable_count=0, snapshot={})
         plan, state = self._pooled()
-        self._choose(plan, LOCAL)
+        self._choose(plan, POLICY)
         if empty:
             GenerationState.objects.filter(pk=state.pk).update(snapshot={})
         state.refresh_from_db()
@@ -125,6 +141,9 @@ class CommandBoundaryTests(TestCase):
 
     def test_rebuild_checks_the_whole_batch_before_writing(self):
         self._rebuild(batch=True)
+
+    def test_single_only_empty_refuses_draft(self):
+        self._rebuild(empty=True)
 
     def test_only_empty_cannot_certify_a_draft_either(self):
         self._rebuild(batch=True, empty=True)

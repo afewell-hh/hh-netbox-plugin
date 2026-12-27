@@ -212,6 +212,7 @@ class StoredInventoryTests(TestCase):
 
     def test_swaps_with_consistent_caches(self):
         for left, right in [('l-01/E1/1', 'l-01/E1/2'), ('l-01/E1/3', 'l-02/E1/1'),
+                            ('a-01/E1/3', 'a-01/E1/4'), ('m-01/E1/1', 'm-01/E1/2'),
                             ('m-01/E1/1', 'f-01/E1/1')]:
             with self.subTest(left=left, right=right), self._damage('cable pairs'):
                 a, b = self._port(left), self._port(right)
@@ -248,6 +249,12 @@ class StoredInventoryTests(TestCase):
         ends[1].termination_id = ends[0].termination_id
         with self.assertRaisesRegex(AssertionError, 'reused endpoint'):
             _check_ends(self, ports, cables, ends, pairs)
+
+    def test_host_position_and_face(self):
+        host = Device.objects.filter(name='h-07', custom_field_data__hedgehog_plan_id=str(self.plan.pk))
+        for edit in ({'position': 41}, {'face': 'rear'}):
+            with self.subTest(edit=edit), self._damage('mount h-07'):
+                self.assertEqual(host.update(**edit), 1)
 
     def test_free_interfaces_are_checked(self):
         spare = self._port('l-01/E1/4')
@@ -305,6 +312,10 @@ class CoincidentWiringTests(TestCase):
         one.update(rack=first, position=1, face='front')
         two.update(rack=second, position=1, face='front')
         assert_stored_r2(self, plan, hosts=6, local=True)
+        two.update(rack=None, position=None, face=None)
+        with self.assertRaisesRegex(AssertionError, 'mount l-02'):
+            assert_stored_r2(self, plan, hosts=6, local=True)
+        two.update(rack=second, position=1, face='front')
         one.update(position=2)
         with self.assertRaisesRegex(AssertionError, 'mount l-01'):
             assert_stored_r2(self, plan, hosts=6, local=True)
