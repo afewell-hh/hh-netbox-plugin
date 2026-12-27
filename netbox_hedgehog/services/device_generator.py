@@ -95,6 +95,30 @@ class GenerationResult:
     cable_count: int
 
 
+def render_inventory_name(template, site_slug, category, class_id, index, fabric='', role=''):
+    """One renderer for a planned identity and the eventual NetBox object."""
+    rack = category == DeviceCategoryChoices.RACK
+    if template:
+        name = template.render({
+            'site': site_slug, 'class': class_id, 'category': category,
+            'fabric': fabric or '', 'role': role or '', 'rack': index if rack else 0, 'index': index,
+        })
+    elif rack:
+        name = f'{site_slug}-{slugify(class_id)}-rack-{index:02d}'
+    elif category == DeviceCategoryChoices.SERVER:
+        name = f'{slugify(class_id)}-{index:03d}'
+    else:
+        name = f'{slugify(class_id)}-{index:02d}'
+    return name if rack else _truncate_device_name(name)
+
+
+def inventory_template(plan, category):
+    return (
+        NamingTemplate.objects.filter(plan=plan, device_category=category).first()
+        or NamingTemplate.objects.filter(plan__isnull=True, device_category=category).first()
+    )
+
+
 class DeviceGenerator:
     """
     Generate NetBox devices/interfaces/cables from a TopologyPlan.
@@ -593,18 +617,10 @@ class DeviceGenerator:
     def _render_rack_name(self, server_class, rack_index: int) -> str:
         """Dedicated rack-object name renderer (distinct from the device
         template's {rack} variable)."""
-        template = self._get_naming_template(DeviceCategoryChoices.RACK)
-        if template:
-            return template.render({
-                'site': self.site.slug,
-                'class': server_class.server_class_id,
-                'category': DeviceCategoryChoices.RACK,
-                'fabric': '',
-                'role': '',
-                'rack': rack_index,
-                'index': rack_index,
-            })
-        return f"{self.site.slug}-{slugify(server_class.server_class_id)}-rack-{rack_index:02d}"
+        return render_inventory_name(
+            self._get_naming_template(DeviceCategoryChoices.RACK), self.site.slug,
+            DeviceCategoryChoices.RACK, server_class.server_class_id, rack_index,
+        )
 
     def _record_locality(self, *, server_class, server_index, switch_device,
                          zone, distribution, alloc_seq, logical_name,
@@ -1537,29 +1553,12 @@ class DeviceGenerator:
         fabric: str | None = None,
         role: str | None = None,
     ) -> str:
-        template = self._get_naming_template(category)
-        if template:
-            context = {
-                'site': self.site.slug,
-                'class': class_id,
-                'category': category,
-                'fabric': fabric or "",
-                'role': role or "",
-                'rack': 0,
-                'index': index,
-            }
-            return _truncate_device_name(template.render(context))
-
-        if category == DeviceCategoryChoices.SERVER:
-            return _truncate_device_name(f"{slugify(class_id)}-{index:03d}")
-
-        return _truncate_device_name(f"{slugify(class_id)}-{index:02d}")
+        return render_inventory_name(
+            self._get_naming_template(category), self.site.slug, category, class_id, index, fabric, role,
+        )
 
     def _get_naming_template(self, category: str) -> NamingTemplate | None:
-        return (
-            NamingTemplate.objects.filter(plan=self.plan, device_category=category).first()
-            or NamingTemplate.objects.filter(plan__isnull=True, device_category=category).first()
-        )
+        return inventory_template(self.plan, category)
 
     def _resolve_switch_category(self, hedgehog_role: str | None) -> str:
         if hedgehog_role == HedgehogRoleChoices.SPINE:

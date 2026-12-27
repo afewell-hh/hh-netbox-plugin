@@ -12,7 +12,16 @@
         {% empty %}
             <p>On {{ resolution.fabric }}, pooling would need {{ resolution.pooled }} switches.
                 The management connection requires one switch per occupied rack, so spare ports cannot serve a different rack.</p>
-            <p>These are planned positions and links. Live occupancy has not been checked.</p>
+            <p>These are planned positions and links. No inventory has been changed.</p>
+            {% if not destination %}
+                <p>Live inventory was not checked. Generation permissions are required.</p>
+            {% elif destination.problem %}
+                <div class="alert alert-danger" role="alert">{{ destination.problem }}</div>
+            {% else %}
+                <p>No inventory conflicts found at preview time.
+                    {% if not destination.site_id %}The default site does not yet exist.{% endif %}
+                    This check does not reserve space.</p>
+            {% endif %}
             <table class="table">
                 <caption>Management leaf placement</caption>
                 <thead><tr><th>Rack</th><th>Leaf</th><th>Position</th><th>Demand</th><th>Capacity</th><th>Free</th></tr></thead>
@@ -39,6 +48,36 @@
                     <tr><th scope="row">{{ label }}</th><td>{{ count }}</td></tr>
                 {% endfor %}
             </table>
+            <details class="mb-3" open>
+                <summary>Planned device placement</summary>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <caption>Devices without a rack remain unmounted.</caption>
+                        <thead><tr><th>Device</th><th>Rack</th><th>Position</th></tr></thead>
+                        <tbody>
+                        {% for device in resolution.placements %}
+                            <tr><th scope="row">{{ device.name }}</th><td>{{ device.rack|default_if_none:"—" }}</td>
+                                <td>{% if device.rack %}U{{ device.position }} {{ device.face }}{% else %}—{% endif %}</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+            <details class="mb-3" open>
+                <summary>Planned cable endpoints</summary>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <caption>Native ports including both spine paths</caption>
+                        <thead><tr><th>Fabric</th><th>From</th><th>From position</th><th>To</th><th>To position</th></tr></thead>
+                        <tbody>
+                        {% for fabric, a, origin, b, target in resolution.wiring %}
+                            <tr><td>{{ fabric }}</td><td>{{ a.name }}/{{ a.interface }}</td><td>{{ origin }}</td>
+                                <td>{{ b.name }}/{{ b.interface }}</td><td>{{ target }}</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </details>
         {% endfor %}
     </section>
     <a href="{{ object.get_absolute_url }}">Return to plan</a>

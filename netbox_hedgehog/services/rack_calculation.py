@@ -8,17 +8,16 @@ import re
 from dataclasses import dataclass
 from math import ceil
 
-from dcim.models import InterfaceTemplate
+from dcim.models import InterfaceTemplate, Rack
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.utils.text import slugify
 
 from netbox_hedgehog.models.topology_planning import (
-    NamingTemplate, PlanServerConnection, PlanSwitchClass, SwitchPortZone,
+    PlanServerConnection, PlanSwitchClass, SwitchPortZone,
 )
 from netbox_hedgehog.utils.topology_calculations import calculate_switch_quantity
 
-from .device_generator import DeviceGenerator, _truncate_device_name
+from .device_generator import DeviceGenerator, inventory_template, render_inventory_name
 from .port_specification import PortSpecification
 from .rack_policy import local_connections
 
@@ -38,6 +37,23 @@ class RackDemand:
 
 
 @dataclass(frozen=True)
+class Placement:
+    category: str
+    class_id: str
+    ordinal: int
+    name: str
+    fabric: str = ''
+    rack_index: int | None = None
+    rack: str | None = None
+    position: int | None = None
+    face: str | None = None
+
+    @property
+    def location(self):
+        return f'{self.rack} U{self.position} {self.face}' if self.rack is not None else 'Unmounted'
+
+
+@dataclass(frozen=True)
 class Endpoint:
     category: str
     class_id: str
@@ -54,6 +70,16 @@ class Resolution:
     links: tuple = ()
     pooled: int = 0
     fabric: str = ''
+    placements: tuple[Placement, ...] = ()
+
+    @property
+    def wiring(self):
+        # Class and ordinal identify both mounts. Names are display values.
+        by_key = {(p.category, p.class_id, p.ordinal): p for p in self.placements}
+        for a, b in self.links:
+            origin = by_key[a.category, a.class_id, a.ordinal]
+            destination = by_key[b.category, b.class_id, b.ordinal]
+            yield destination.fabric, a, origin.location, b, destination.location
 
     @property
     def totals(self):
@@ -153,32 +179,26 @@ def _source(row):
 
 
 def _names(plan, local):
-    # Match the default-site generator without constructing a writer or creating a Site.
-    templates = {t.device_category: t for t in NamingTemplate.objects.filter(plan__isnull=True)}
-    templates.update({t.device_category: t for t in plan.naming_templates.all()})
-    site = DeviceGenerator.DEFAULT_SITE_SLUG
     devices, racks = set(), set()
+    templates = {}
 
     def render(category, key, count, switch=None):
+        if category not in templates:
+            templates[category] = inventory_template(plan, category)
         names = []
         rack = category == 'rack'
         used = racks if rack else devices
         for index in range(0 if rack else 1, count if rack else count + 1):
-            if category in templates:
-                try:
-                    name = templates[category].render({
-                        'site': site, 'class': key, 'category': category, 'index': index,
-                        'fabric': switch.fabric_name if switch else '',
-                        'role': switch.hedgehog_role if switch else '', 'rack': index if rack else 0,
-                    })
-                except (ValueError, IndexError, AttributeError) as exc:
-                    raise Refused(_error(local, 'conflict', f'Invalid {category} name: {exc}')) from exc
-            elif rack:
-                name = f'{site}-{slugify(key)}-rack-{index:02d}'
-            else:
-                name = f'{slugify(key)}-{index:0{3 if category == "server" else 2}d}'
-            if not rack:
-                name = _truncate_device_name(name)
+            try:
+                name = render_inventory_name(
+                    templates[category], DeviceGenerator.DEFAULT_SITE_SLUG, category, key, index,
+                    switch.fabric_name if switch else '', switch.hedgehog_role if switch else '',
+                )
+            except (ValueError, IndexError, AttributeError) as exc:
+                raise Refused(_error(local, 'conflict', f'Invalid {category} name: {exc}')) from exc
+            if rack:
+                limit = Rack._meta.get_field('name').max_length
+                _require(len(name) <= limit, local, 'conflict', f'The rack name exceeds {limit} characters.')
             _require(name.strip() and name not in used, local, 'conflict', f'Empty or duplicate name {name}.')
             used.add(name)
             names.append(name)
@@ -248,7 +268,7 @@ def _access(row, hosts, leaves, ports, rate, types, racks):
         _require(types.get(port) == expected, row, 'port', f'Incompatible spare access template at {port}.')
 
 
-def _upstream(row, leaves, up, leaf_types, spine, render):
+def _upstream(row, leaves, up, leaf_types, spine, render, placements):
     zones, types = _zones(row, spine, {'fabric'})
     ports, rate = zones['fabric']
     uplinks, speed = up
@@ -268,6 +288,8 @@ def _upstream(row, leaves, up, leaf_types, spine, render):
             _require(catalog.get(name) == _NATIVE[speed], row, 'port',
                      f'Missing or incompatible {speed}G fabric template at {owner}/{name}.')
     spines = render('spine', key, 2, spine)
+    placements.extend(Placement('spine', key, i, name, spine.fabric_name)
+                      for i, name in enumerate(spines, start=1))
     for i, leaf in enumerate(leaves):
         for j, uplink in enumerate(uplinks):
             s, lane = divmod(j, per_spine)
@@ -294,6 +316,7 @@ def _resolve(plan, local, switches):
     count = ceil(server.quantity / density)
     rack_names = render('rack', server.server_class_id, count)
     links = []
+    placements = []
     used = set()
     terminals = set()
     racks = ()
@@ -327,11 +350,22 @@ def _resolve(plan, local, switches):
         if scoped:
             pooled = ordinary
             racks = _rack_rows(row, rack_names, leaves, len(ports), density, height)
+            for rack in racks:
+                ordinal = rack.index + 1
+                placements.append(Placement('leaf', leaf.switch_class_id, ordinal, rack.leaf,
+                                            leaf.fabric_name, rack.index, rack.rack, 1, 'front'))
+                for slot, position in enumerate(rack.host_positions):
+                    index = rack.index * density + slot
+                    placements.append(Placement('server', server.server_class_id, index + 1, hosts[index],
+                                                '', rack.index, rack.rack, position, 'front'))
+        else:
+            placements.extend(Placement('leaf', leaf.switch_class_id, i, name, leaf.fabric_name)
+                              for i, name in enumerate(leaves, start=1))
         links.extend(_access(row, hosts, leaves, ports, rate, types, racks if scoped else ()))
         spines = [s for s in switches.values() if s.fabric_name == leaf.fabric_name and s.hedgehog_role == 'spine']
         _require(len(spines) == 1 and spines[0].pk not in used, row, 'spine',
                  'Require a single dedicated spine class in this fabric.')
-        links.extend(_upstream(row, leaves, zones['uplink'], types, spines[0], render))
+        links.extend(_upstream(row, leaves, zones['uplink'], types, spines[0], render, placements))
         used.update((leaf.pk, spines[0].pk))
 
     _require(used == set(switches), local, 'unsupported', 'The plan contains unassigned switch classes.')
@@ -339,7 +373,8 @@ def _resolve(plan, local, switches):
     _require(len(endpoints) == 2 * len(links), local, 'port', 'Two connections reuse a rendered terminal.')
     summary = {s.switch_class_id: dict(calculated=s.calculated_quantity, override=s.override_quantity,
                                        effective=s.effective_quantity) for s in switches.values()}
-    return Resolution(summary, [], racks, tuple(links), pooled, local.target_switch_class.fabric_name)
+    return Resolution(summary, [], racks, tuple(links), pooled, local.target_switch_class.fabric_name,
+                      tuple(placements))
 
 
 @transaction.atomic

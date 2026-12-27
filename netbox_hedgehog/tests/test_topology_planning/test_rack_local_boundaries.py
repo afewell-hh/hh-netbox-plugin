@@ -444,8 +444,14 @@ class RackPresentationTests(TestCase):
         page = self._preview(plan)
         notices = [_text(node) for node in _nodes(page, 'div', 'p', 'li')
                    if dict(node.attributes).get('role') == 'alert']
-        shortage = [message for message in notices if 'l/oob' in message and 'management' in message]
+        # A NetBox success notification for Add also mentions management and l/oob.
+        # Require the shortage in the visible preview, and exactly once on the entire page.
+        panel, = [node for node in _nodes(page, 'section') if dict(node.attributes).get('id') == 'rack-capacity']
+        shortage = [_text(node) for node in _nodes(panel, 'div', 'p', 'li')
+                    if dict(node.attributes).get('role') == 'alert'
+                    and 'l/oob' in _text(node) and 'management' in _text(node)]
         self.assertEqual(len(shortage), 1, notices)
+        self.assertEqual([m for m in notices if 'rack-00' in m and 'l/oob' in m], shortage)
         self.assertRegex(shortage[0], r'(?i)rack-00.{0,45}\b3\b.{0,85}\b2\b.{0,20}available')
         self.assertNotIn('rack-01', shortage[0])
         for action in ('generate', 'generate_update'):

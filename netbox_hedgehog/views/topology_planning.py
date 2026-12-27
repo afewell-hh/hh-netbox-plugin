@@ -372,6 +372,36 @@ class TopologyPlanDeleteView(generic.ObjectDeleteView):
     queryset = models.TopologyPlan.objects.all()
 
 
+def _rack_preview(request, plan, *, submitting=False):
+    from ..services.rack_calculation import resolve_rack_plan
+    from ..services.rack_preflight import inspect_destination
+
+    try:
+        TopologyPlanGenerateUpdateView._require_dcim_permissions(request, plan=plan)
+    except PermissionDenied:
+        if submitting:
+            raise
+        # Plan editors can inspect the design without observing DCIM.
+        return {'resolution': resolve_rack_plan(plan), 'destination': None}
+    resolution = resolve_rack_plan(plan)
+    destination = None if resolution.errors else inspect_destination(plan, resolution)
+    return {'resolution': resolution, 'destination': destination}
+
+
+def _refuse_rack_generation(request, plan):
+    # Never allow successful preflight alone to invoke the pooled generator.
+    context = _rack_preview(request, plan, submitting=True)
+    errors = context['resolution'].errors
+    if errors:
+        for issue in errors:
+            messages.error(request, issue['error'])
+    elif context['destination'] and context['destination'].problem:
+        messages.error(request, context['destination'].problem)
+    else:
+        messages.error(request, RACK_PENDING)
+    return redirect(plan.get_absolute_url())
+
+
 class TopologyPlanGenerateView(PermissionRequiredMixin, View):
     """
     Preview and generate NetBox objects for a topology plan.
@@ -388,10 +418,8 @@ class TopologyPlanGenerateView(PermissionRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         if local_connections(plan).exists():
             _require_topologyplan_change_permission(request, plan)
-            from ..services.rack_calculation import resolve_rack_plan
-
             return render(request, self.template_name, {
-                'object': plan, 'rack_pending': RACK_PENDING, 'resolution': resolve_rack_plan(plan),
+                'object': plan, 'rack_pending': RACK_PENDING, **_rack_preview(request, plan),
             })
         context = self._build_context(plan)
         return render(request, self.template_name, context)
@@ -401,9 +429,7 @@ class TopologyPlanGenerateView(PermissionRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         if local_connections(plan).exists():
             _require_topologyplan_change_permission(request, plan)
-            TopologyPlanGenerateUpdateView._require_dcim_permissions(request, plan=plan)
-            messages.error(request, RACK_PENDING)
-            return redirect(plan.get_absolute_url())
+            return _refuse_rack_generation(request, plan)
         # DIET-607: rack-enabled generation requires rack DCIM permissions on
         # this (synchronous) path too — must not bypass rack RBAC.
         _require_rack_permissions(request, plan)
@@ -535,6 +561,9 @@ class TopologyPlanGenerateUpdateView(View):
         # Enforce change_topologyplan permission (supports ObjectPermission)
         _require_topologyplan_change_permission(request, plan)
 
+        if local_connections(plan).exists():
+            return _refuse_rack_generation(request, plan)
+
         # Pre-flight: check transceiver bay readiness before enforcing DCIM perms
         # so the error is visible to plan editors even without device-creation perms.
         readiness = check_transceiver_bay_readiness(plan)
@@ -563,10 +592,6 @@ class TopologyPlanGenerateUpdateView(View):
                 "Cannot generate devices: plan requires at least one switch class."
             )
             return redirect('plugins:netbox_hedgehog:topologyplan_detail', pk=plan.pk)
-
-        if local_connections(plan).exists():
-            messages.error(request, RACK_PENDING)
-            return redirect(plan.get_absolute_url())
 
         # Step 1: Check if plan is already locked (QUEUED or IN_PROGRESS)
         if hasattr(plan, 'generation_state'):

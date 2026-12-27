@@ -186,8 +186,13 @@ topology and port range. Choose **One switch in each occupied rack** only for
 a dedicated, unbundled management connection to a managed spine-leaf OOB
 zone. Other connections on the same servers keep their own distribution.
 
-On this development branch, **Preview rack placement** shows planned counts
-without saving. **Calculate design** saves switch quantities only after all
+On this development branch, open **Preview rack placement** to see each
+planned device and its rack, U and face. Find a server in **Planned cable
+endpoints**. Its management port should connect to the leaf at U1 in the
+same rack. Its data port can connect to an unmounted shared leaf. Follow
+the fabric column to check both spine paths. The preview saves nothing.
+
+**Calculate design** saves switch quantities only after all
 racks and fabrics pass. With seven servers at three per rack, the management
 switches serve 3, 3 and 1 servers. Two usable ports per switch would leave
 the first two racks short even when a different rack has free ports.
@@ -198,8 +203,16 @@ and two effective spines per managed fabric. Shared data connections use
 native 100G QSFP28 ports and their existing same-switch distribution. Each
 fabric needs a dedicated leaf class and explicit native uplink and spine
 zones. Check the preflight messages for unsupported configurations.
-Preview does not check live occupancy. Device generation and exports remain
-unavailable for this draft.
+
+With generation permissions, the preview also checks the current default
+site for name conflicts and examines inventory that replacement would
+remove, including racks no longer in the design. Resolve foreign occupants,
+reservations or cables crossing the plan boundary before proceeding. A
+matching plan ID alone does not establish ownership. A planner with only
+change access sees the design and a notice that inventory was not checked.
+No space is reserved. The positions and links are proposals. Generation
+and exports remain unavailable for this draft.
+
 If the target changed, reopen the form and check it again. To withdraw the
 constraint, explicitly choose **Existing distribution** and save.
 
