@@ -1,7 +1,7 @@
 """#827 transition from a generated pooled plan to a rack-constrained draft.
 
 Guard old inventory while no matching local result exists. One transitional
-check exercises the draft-only UI before allocation becomes available.
+check exercises Calculate and read-only preview before generation becomes available.
 """
 from io import StringIO
 from pathlib import Path
@@ -81,17 +81,24 @@ class RackDraftTests(SafetyChecks, TestCase):
             self.assertEqual(GenerationState.objects.get(plan=plan).sync_display_state(), 'in_sync')
             self.assertEqual(_evidence(), before)
 
-    def test_draft_only_editor_never_submits_to_the_pooled_allocator(self):
-        # Transitional S1 behavior. Supersede with the already frozen positive
+    def test_calculate_and_preview_never_submit_to_the_pooled_allocator(self):
+        # Transitional S2 behavior. Supersede with the already frozen positive
         # generation contracts when a local allocator is admitted.
         plan = self._plan('R2', local=True)
+        detail = self.client.get(plan.get_absolute_url())
+        self.assertContains(detail, 'id="calculate-design-form"')
+        self.assertContains(detail, 'Preview rack placement')
+        with self.captureOnCommitCallbacks(execute=False) as callbacks, _observe('__init__') as writer:
+            self._calculate(plan, 3)
+        writer.assert_not_called()
+        self.assertEqual(_dispatch(callbacks), [])
         before = _evidence()
         for url in (plan.get_absolute_url(), _url(plan, 'generate')):
             detail = self.client.get(url)
             self.assertContains(detail, 'one management switch per occupied rack')
             self.assertNotContains(detail, 'id="generate-form"')
-            self.assertNotContains(detail, 'id="calculate-design-form"')
-        for action in ('recalculate', 'generate', 'generate_update'):
+        self.assertEqual(_evidence(), before)
+        for action in ('generate', 'generate_update'):
             with self.subTest(action=action):
                 with self.captureOnCommitCallbacks(execute=False) as callbacks, _observe('__init__') as writer:
                     response = self.client.post(_url(plan, action))

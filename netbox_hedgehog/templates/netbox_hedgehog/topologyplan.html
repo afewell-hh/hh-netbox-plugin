@@ -154,11 +154,6 @@
                     </p>
                 </div>
                 {% endif %}
-                {% if rack_pending %}
-                <div class="alert alert-warning" role="alert">{{ rack_pending }}
-                    Downloads are unavailable for this draft. Earlier inventory is unchanged.
-                </div>
-                {% else %}
                 {# Calculate design (#727): calculation-only, separate from Generate/Update #}
                 {% if can_calculate_design %}
                 <form method="post" action="{% url 'plugins:netbox_hedgehog:topologyplan_recalculate' pk=object.pk %}" class="mb-3" id="calculate-design-form">
@@ -174,6 +169,14 @@
                     </div>
                 </form>
                 {% endif %}
+                {% if rack_pending %}
+                <div class="alert alert-warning" role="alert">{{ rack_pending }}
+                    Downloads are unavailable for this draft. Earlier inventory is unchanged.
+                </div>
+                {% if can_calculate_design %}
+                <a class="btn btn-outline-primary mb-2" href="{% url 'plugins:netbox_hedgehog:topologyplan_generate' pk=object.pk %}">Preview rack placement</a>
+                {% endif %}
+                {% else %}
                 {# Unified Generate/Update Button (DIET #127 + #132) #}
                 {# Check for active job (not orphaned) #}
                 {% if object.generation_state and object.generation_state.job and object.generation_state.status == 'queued' or object.generation_state and object.generation_state.job and object.generation_state.status == 'in_progress' %}

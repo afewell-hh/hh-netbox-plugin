@@ -520,7 +520,7 @@ class PlanServerConnectionForm(NetBoxModelForm):
         )
         self.fields['rack_policy'].help_text = (
             'Confirm the selected IPMI port and named management spine-leaf fabric. '
-            'One switch per occupied rack is draft-only. Calculation and generation are unavailable for this choice.'
+            'Calculate and preview one switch per occupied rack. Device generation is unavailable for this choice.'
         )
 
     def clean(self):

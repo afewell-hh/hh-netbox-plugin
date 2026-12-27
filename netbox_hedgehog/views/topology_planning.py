@@ -388,7 +388,11 @@ class TopologyPlanGenerateView(PermissionRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         if local_connections(plan).exists():
             _require_topologyplan_change_permission(request, plan)
-            return render(request, self.template_name, {'object': plan, 'rack_pending': RACK_PENDING})
+            from ..services.rack_calculation import resolve_rack_plan
+
+            return render(request, self.template_name, {
+                'object': plan, 'rack_pending': RACK_PENDING, 'resolution': resolve_rack_plan(plan),
+            })
         context = self._build_context(plan)
         return render(request, self.template_name, context)
 

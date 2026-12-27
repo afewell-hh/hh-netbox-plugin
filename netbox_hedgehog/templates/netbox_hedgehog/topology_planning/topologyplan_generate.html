@@ -5,6 +5,42 @@
 {% if rack_pending %}
     <h5>Generation Preview</h5>
     <div class="alert alert-warning" role="alert">{{ rack_pending }}</div>
+    {% if not object.last_generated_at %}<p>No previous generation detected.</p>{% endif %}
+    <section id="rack-capacity" aria-label="Planned rack capacity">
+        {% for issue in resolution.errors %}
+            <div class="alert alert-danger" role="alert">{{ issue.error }}</div>
+        {% empty %}
+            <p>On {{ resolution.fabric }}, pooling would need {{ resolution.pooled }} switches.
+                The management connection requires one switch per occupied rack, so spare ports cannot serve a different rack.</p>
+            <p>These are planned positions and links. Live occupancy has not been checked.</p>
+            <table class="table">
+                <caption>Management leaf placement</caption>
+                <thead><tr><th>Rack</th><th>Leaf</th><th>Position</th><th>Demand</th><th>Capacity</th><th>Free</th></tr></thead>
+                <tbody>
+                {% for row in resolution.racks %}
+                    <tr><td>{{ row.rack }}</td><td>{{ row.leaf }}</td><td>U1 front</td>
+                        <td>{{ row.demand }}</td><td>{{ row.capacity }}</td><td>{{ row.free }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <table class="table">
+                <caption>Planned quantities</caption>
+                <thead><tr><th>Class</th><th>Calculated</th><th>Override</th><th>Effective</th></tr></thead>
+                <tbody>
+                {% for key, row in resolution.summary.items %}
+                    <tr><th scope="row">{{ key }}</th><td>{{ row.calculated }}</td>
+                        <td>{{ row.override|default_if_none:"—" }}</td><td>{{ row.effective }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <table class="table">
+                <caption>Planned totals including fabric uplinks</caption>
+                {% for label, count in resolution.totals.items %}
+                    <tr><th scope="row">{{ label }}</th><td>{{ count }}</td></tr>
+                {% endfor %}
+            </table>
+        {% endfor %}
+    </section>
     <a href="{{ object.get_absolute_url }}">Return to plan</a>
 {% else %}
 <div class="row mb-3">

@@ -186,9 +186,20 @@ topology and port range. Choose **One switch in each occupied rack** only for
 a dedicated, unbundled management connection to a managed spine-leaf OOB
 zone. Other connections on the same servers keep their own distribution.
 
-This choice currently saves design intent only. You can reopen the connection
-to check the choice. The allocator cannot yet generate this layout, so
-calculation, device generation and wiring export are unavailable for that draft.
+On this development branch, **Preview rack placement** shows planned counts
+without saving. **Calculate design** saves switch quantities only after all
+racks and fabrics pass. With seven servers at three per rack, the management
+switches serve 3, 3 and 1 servers. Two usable ports per switch would leave
+the first two racks short even when a different rack has free ports.
+
+This first calculation supports one positioned server class in 42U racks, a
+1U management leaf at U1, one native 1G copper management port per server,
+and two effective spines per managed fabric. Shared data connections use
+native 100G QSFP28 ports and their existing same-switch distribution. Each
+fabric needs a dedicated leaf class and explicit native uplink and spine
+zones. Check the preflight messages for unsupported configurations.
+Preview does not check live occupancy. Device generation and exports remain
+unavailable for this draft.
 If the target changed, reopen the form and check it again. To withdraw the
 constraint, explicitly choose **Existing distribution** and save.
 
