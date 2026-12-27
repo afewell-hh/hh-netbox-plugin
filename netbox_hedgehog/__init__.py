@@ -51,6 +51,7 @@ class HedgehogPluginConfig(PluginConfig):
         from django.db.models.signals import post_migrate
         # Register deployment checks but never alter NetBox-wide host settings.
         from netbox_hedgehog import checks  # noqa: F401
+        from netbox_hedgehog.services import rack_history  # noqa: F401  (deletion receivers)
 
         super_ready = getattr(super(), "ready", None)
         if callable(super_ready):

@@ -18,6 +18,8 @@ from netbox_hedgehog.models.topology_planning import (
 )
 from netbox_hedgehog.services._fabric_utils import _legacy_fabric_name_to_class
 
+from netbox_hedgehog.services.rack_history import PROTECTED, protected_plans
+
 from .assertions import planning_counts
 from .exceptions import TestCaseValidationError
 from .schema import validate_case_dict
@@ -921,6 +923,19 @@ def _ensure_transceiver_bays(plan) -> None:
     populate_bays(device_types=device_types, module_types=module_types)
 
 
+def check_case_history(case):
+    """Lock the actual YAML identity, which can differ from the file stem."""
+    v2 = case.get("apiVersion") == "diet/v2"
+    identity = case["metadata" if v2 else "meta"]["case_id"]
+    owned = _owned_case_filter(identity).select_for_update().order_by("pk")
+    if protected_plans(list(owned.values_list("pk", flat=True))):
+        raise TestCaseValidationError([{
+            "severity": "error", "code": "rack_local_unsupported",
+            "path": "spec.plan" if v2 else "plan",
+            "message": PROTECTED,
+        }])
+
+
 @transaction.atomic
 def apply_case(
     case: dict,
@@ -939,16 +954,7 @@ def apply_case(
 
     # Protect existing opt-ins even when the case omits policy entirely.
     # Do this before clean, reference updates and v2 fixture creation.
-    v2 = case.get("apiVersion") == "diet/v2"
-    identity = case["metadata" if v2 else "meta"]["case_id"]
-    owned = _owned_case_filter(identity).select_for_update().order_by("pk")
-    owned_ids = list(owned.values_list("pk", flat=True))
-    if PlanServerConnection.objects.filter(server_class__plan_id__in=owned_ids).exclude(rack_policy="").exists():
-        raise TestCaseValidationError([{
-            "severity": "error", "code": "rack_local_unsupported",
-            "path": "spec.plan" if v2 else "plan",
-            "message": "Cannot overwrite a rack-local plan. Explicitly remove its rack policy in the editor first.",
-        }])
+    check_case_history(case)
 
     if case.get("apiVersion") == "diet/v2":
         plan = _apply_v2_case(case, clean=clean, prune=prune)

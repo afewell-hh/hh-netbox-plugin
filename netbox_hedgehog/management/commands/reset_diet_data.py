@@ -33,12 +33,13 @@ Reference:
     - Issue #124: Define CI testing strategy
 """
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from dcim.models import Manufacturer, DeviceType, InterfaceTemplate, Cable, Device, Interface
 from extras.models import Tag
 
+from netbox_hedgehog.services.rack_history import check_cleanup
 from netbox_hedgehog.models.topology_planning import (
     TopologyPlan,
     PlanServerClass,
@@ -83,7 +84,9 @@ class Command(BaseCommand):
 
         # Validate plan if specified
         target_plan = None
-        if plan_id:
+        if plan_id is not None:
+            if plan_id <= 0:
+                raise CommandError("--plan requires a positive plan ID.")
             try:
                 target_plan = TopologyPlan.objects.get(pk=plan_id)
                 self.stdout.write(
@@ -92,10 +95,7 @@ class Command(BaseCommand):
                     )
                 )
             except TopologyPlan.DoesNotExist:
-                self.stdout.write(
-                    self.style.ERROR(f"❌ Plan with ID {plan_id} does not exist")
-                )
-                return
+                raise CommandError(f"Plan with ID {plan_id} does not exist") from None
         else:
             self.stdout.write(
                 self.style.WARNING("⚠️  DIET Data Reset - Comprehensive Cleanup\n")
@@ -295,6 +295,11 @@ class Command(BaseCommand):
 
     def _delete_diet_data(self, include_device_types: bool, target_plan=None) -> dict:
         """Delete DIET data and return statistics."""
+        plans = TopologyPlan.objects.all()
+        if target_plan is not None and not include_device_types:
+            plans = plans.filter(pk=target_plan.pk)
+        # --include-device-types touches shared references even on a scoped reset.
+        check_cleanup(plans)
         deleted = {}
 
         # Delete generated objects first (foreign key dependencies)

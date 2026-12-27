@@ -36,7 +36,8 @@ from django.db import transaction
 
 from dcim.models import Manufacturer, DeviceType, InterfaceTemplate
 
-from netbox_hedgehog.models.topology_planning import DeviceTypeExtension
+from netbox_hedgehog.models.topology_planning import DeviceTypeExtension, TopologyPlan
+from netbox_hedgehog.services.rack_history import check_cleanup
 
 
 class Command(BaseCommand):
@@ -81,6 +82,7 @@ class Command(BaseCommand):
             self.stdout.write(self.style.ERROR(f"❌ Error seeding DeviceTypes: {exc}"))
             raise
 
+    @transaction.atomic
     def _cleanup_device_types(self) -> None:
         """Remove DIET seed DeviceTypes and their extensions."""
         device_type_models = [
@@ -90,6 +92,7 @@ class Command(BaseCommand):
             ("Generic", "Storage-Server-200G"),
         ]
 
+        check_cleanup(TopologyPlan.objects.all())
         deleted_count = 0
         for manufacturer_name, model in device_type_models:
             try:

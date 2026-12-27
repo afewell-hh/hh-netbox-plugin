@@ -312,7 +312,15 @@ Keep the previous inventory intact and have an administrator review it before
 replacement. Rebuilding a snapshot from design inputs cannot verify wiring.
 
 If you only edited a draft over an ordinary generated plan, reverting that edit
-restores access when the original saved result still matches.
+restores access when the original saved result still matches. To remove a
+rack-local choice, edit the connection and select **Existing distribution**.
+Deleting an active connection cannot substitute for that edit.
+
+An active choice or saved rack-local evidence blocks plan deletion, generation
+record deletion, case replacement and administrative reset of that plan.
+Clearing the choice does not clear saved evidence. A batch containing a protected
+plan stops before making changes. Shared device-type cleanup can affect multiple
+plans, even when a reset names one plan.
 
 Note: a web server reload does not prove the background worker has refreshed its code, and
 a fresh interpreter read does not attest the resident worker's loaded modules.

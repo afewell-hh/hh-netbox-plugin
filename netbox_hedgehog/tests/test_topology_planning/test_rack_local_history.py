@@ -206,6 +206,19 @@ class HistoryTests(TestCase):
         self._mark()
         self._command('setup_case_128gpu_odd_ports', '--clean')
 
+    def test_shared_type_cleanup_is_not_plan_scoped(self):
+        self._mark()
+        self._command('reset_diet_data', '--plan', str(self.other.pk), '--include-device-types', '--no-input')
+        self._command('seed_diet_device_types', '--clean')
+
+    def test_odd_ports_clean_checks_renamed_yaml_owner_before_named_plan(self):
+        self.other.name = PLAN_NAME
+        self.other.save()
+        self.plan.custom_field_data = {'managed_by': 'yaml', 'yaml_case_id': 'ux_case_128gpu_odd_ports'}
+        self.plan.save()
+        self._mark()
+        self._command('setup_case_128gpu_odd_ports', '--clean')
+
     def test_reference_cleanup_checks_all_affected_switch_classes(self):
         self._mark()
         switch = self.plan.switch_classes.get(switch_class_id='l').device_type_extension.device_type

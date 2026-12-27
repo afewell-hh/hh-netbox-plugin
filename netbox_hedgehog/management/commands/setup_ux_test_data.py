@@ -17,6 +17,7 @@ from dcim.models import DeviceType, InterfaceTemplate, Manufacturer, ModuleType
 from dcim.models import Cable, Device, Interface
 from extras.models import Tag
 
+from netbox_hedgehog.services.rack_history import check_cleanup
 from netbox_hedgehog.models.topology_planning import (
     TopologyPlan,
     PlanServerClass,
@@ -99,6 +100,7 @@ class Command(BaseCommand):
             self.stdout.write(self.style.ERROR(f'\n❌ Error creating test data: {str(e)}'))
             raise
 
+    @transaction.atomic
     def _cleanup_test_data(self):
         """Remove existing UX test data.
 
@@ -110,8 +112,9 @@ class Command(BaseCommand):
         """
         from dcim.models import Rack
 
-        ux_plans = list(TopologyPlan.objects.filter(name__startswith='UX Test Plan'))
-        ux_plan_ids = [str(p.pk) for p in ux_plans]
+        ids = check_cleanup(TopologyPlan.objects.filter(name__startswith='UX Test Plan'))
+        plans = TopologyPlan.objects.filter(pk__in=ids)
+        ux_plan_ids = [str(pk) for pk in ids]
 
         if ux_plan_ids:
             # Dependency order: cables -> devices (cascade interfaces) -> racks;
@@ -125,13 +128,12 @@ class Command(BaseCommand):
             # Locality rows + racks exist only if a UX plan used rack placement;
             # scoped deletes are safe no-ops otherwise. Errors must abort --clean,
             # not be swallowed (PlanLocalityRange is a binding installed model).
-            PlanLocalityRange.objects.filter(plan__in=ux_plans).delete()
+            PlanLocalityRange.objects.filter(plan__in=plans).delete()
             Rack.objects.filter(
                 custom_field_data__hedgehog_plan_id__in=ux_plan_ids
             ).delete()
 
         # Delete in dependency order due to PROTECT on target_zone
-        plans = TopologyPlan.objects.filter(name__startswith='UX Test Plan')
         PlanServerConnection.objects.filter(server_class__plan__in=plans).delete()
         SwitchPortZone.objects.filter(switch_class__plan__in=plans).delete()
         PlanSwitchClass.objects.filter(plan__in=plans).delete()

@@ -48,7 +48,13 @@ Types matter. An integer zero cannot substitute for `false`.
 An import cannot overwrite a plan that already has a rack-local connection,
 even if the case omits the policy. Check the plan in NetBox. If you intend to
 remove the constraint, edit the connection and select **Existing distribution**
-before importing again.
+before importing again. If the plan still reports unverified rack-local evidence,
+preserve its inventory for review. Clearing the choice does not permit overwriting
+that evidence, even with `--clean` or `--prune`.
+
+With `--all`, a protected case blocks the whole batch. A `--dry-run` rehearses
+the import in a transaction and rolls it back, preserving existing plans and their
+generation records.
 
 ## Minimal valid example
 

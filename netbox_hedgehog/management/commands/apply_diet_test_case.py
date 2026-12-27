@@ -3,20 +3,13 @@
 from __future__ import annotations
 
 from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 
 from netbox_hedgehog.test_cases import runner
 from netbox_hedgehog.test_cases.exceptions import (
     TestCaseError,
     TestCaseNotFoundError,
     TestCaseValidationError,
-)
-from netbox_hedgehog.models.topology_planning import (
-    GenerationState,
-    PlanServerClass,
-    PlanServerConnection,
-    PlanSwitchClass,
-    SwitchPortZone,
-    TopologyPlan,
 )
 
 
@@ -60,31 +53,20 @@ class Command(BaseCommand):
         if bool(case_id) == bool(apply_all):
             raise CommandError("Specify exactly one of --case or --all (or use --list)")
 
-        if dry_run:
-            if case_id:
-                runner.apply_case_id(
-                    case_id,
-                    clean=False,
-                    prune=False,
-                    reference_mode=reference_mode,
-                )
-                self.stdout.write(f"Dry run successful for case: {case_id}")
-                self._delete_case_plans(case_id)
+        try:
+            if dry_run:
+                # Validate by applying inside a savepoint. Deleting by case ID
+                # afterwards also destroyed plans which predated the preview.
+                with transaction.atomic():
+                    if case_id:
+                        runner.apply_case_id(case_id, reference_mode=reference_mode)
+                    else:
+                        runner.apply_all_cases(reference_mode=reference_mode)
+                    transaction.set_rollback(True)
+                target = f"case: {case_id}" if case_id else "all discovered cases"
+                self.stdout.write(f"Dry run successful for {target}")
                 return
 
-            # --all dry-run
-            for cid in runner.list_case_ids():
-                runner.apply_case_id(
-                    cid,
-                    clean=False,
-                    prune=False,
-                    reference_mode=reference_mode,
-                )
-                self._delete_case_plans(cid)
-            self.stdout.write("Dry run successful for all discovered cases")
-            return
-
-        try:
             if case_id:
                 plan = runner.apply_case_id(
                     case_id,
@@ -110,16 +92,3 @@ class Command(BaseCommand):
             raise CommandError(str(exc)) from exc
         except TestCaseError as exc:
             raise CommandError(str(exc)) from exc
-
-    def _delete_case_plans(self, case_id: str) -> None:
-        plans = TopologyPlan.objects.filter(
-            custom_field_data__managed_by="yaml",
-            custom_field_data__yaml_case_id=case_id,
-        )
-        for plan in plans:
-            PlanServerConnection.objects.filter(server_class__plan=plan).delete()
-            SwitchPortZone.objects.filter(switch_class__plan=plan).delete()
-            PlanSwitchClass.objects.filter(plan=plan).delete()
-            PlanServerClass.objects.filter(plan=plan).delete()
-            GenerationState.objects.filter(plan=plan).delete()
-            plan.delete()

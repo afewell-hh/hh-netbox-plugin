@@ -14,7 +14,8 @@ Following TDD approach: Tests written BEFORE implementation.
 
 from django.test import TestCase
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 
 from netbox_hedgehog.models.topology_planning import (
@@ -432,6 +433,16 @@ class GenerationStateModelTestCase(TestCase):
                 snapshot={},
                 status='generated'
             )
+
+    def test_saved_rack_evidence_survives_plan_and_bulk_state_deletion(self):
+        state = GenerationState.objects.create(
+            plan=self.test_plan, snapshot={'rack_local_v1': {}}, device_count=0, interface_count=0, cable_count=0,
+        )
+        for delete in (self.test_plan.delete, GenerationState.objects.filter(pk=state.pk).delete):
+            with self.subTest(delete=delete), self.assertRaisesRegex(ProtectedError, 'rack-local'), transaction.atomic():
+                delete()
+            state.refresh_from_db()
+            self.assertEqual(state.snapshot, {'rack_local_v1': {}})
 
     def test_cascade_delete_when_plan_deleted(self):
         """Test generation state is deleted when plan is deleted"""

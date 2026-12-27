@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .ingest import apply_case
+from django.db import transaction
+
+from .ingest import apply_case, check_case_history
 from .loader import discover_case_files, list_case_ids as _list_case_ids, load_case
 
 
@@ -29,6 +31,7 @@ def apply_case_id(
     )
 
 
+@transaction.atomic
 def apply_all_cases(
     *,
     root: str | Path | None = None,
@@ -36,12 +39,14 @@ def apply_all_cases(
     prune: bool = False,
     reference_mode: str = "ensure",
 ):
+    cases = [(path.stem, load_case(path.stem, root=root)) for path in discover_case_files(root=root)]
+    for _, case in cases:
+        check_case_history(case)
+
     applied = []
-    for case_file in discover_case_files(root=root):
-        case_id = case_file.stem
-        plan = apply_case_id(
-            case_id,
-            root=root,
+    for case_id, case in cases:
+        plan = apply_case(
+            case,
             clean=clean,
             prune=prune,
             reference_mode=reference_mode,

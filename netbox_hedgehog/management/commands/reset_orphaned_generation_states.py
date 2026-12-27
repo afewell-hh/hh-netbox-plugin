@@ -26,9 +26,10 @@ Reference:
     - Issue #137: Orphaned job bug discovered during deployment
 """
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from netbox_hedgehog.services.rack_history import check_cleanup
 from netbox_hedgehog.models.topology_planning import TopologyPlan, GenerationState
 from netbox_hedgehog.choices import GenerationStatusChoices
 
@@ -67,17 +68,19 @@ class Command(BaseCommand):
         )
 
         # Filter by plan if specified
-        if plan_id:
+        if plan_id is not None:
+            if plan_id <= 0:
+                raise CommandError("--plan requires a positive plan ID.")
             orphaned_states = orphaned_states.filter(plan_id=plan_id)
             try:
                 plan = TopologyPlan.objects.get(pk=plan_id)
                 self.stdout.write(f"Filtering to plan: {plan.name} (ID: {plan_id})")
             except TopologyPlan.DoesNotExist:
-                self.stdout.write(self.style.ERROR(f"Plan with ID {plan_id} does not exist"))
-                return
+                raise CommandError(f"Plan with ID {plan_id} does not exist") from None
 
         # Count orphaned states
-        count = orphaned_states.count()
+        selected = list(orphaned_states.select_related('plan'))
+        count = len(selected)
 
         if count == 0:
             self.stdout.write(self.style.SUCCESS("No orphaned generation states found."))
@@ -87,7 +90,7 @@ class Command(BaseCommand):
         self.stdout.write(f"\nFound {count} orphaned generation state(s):")
         self.stdout.write("=" * 80)
 
-        for state in orphaned_states:
+        for state in selected:
             self.stdout.write(
                 f"  Plan: {state.plan.name} (ID: {state.plan_id})\n"
                 f"  Status: {state.status}\n"
@@ -112,7 +115,12 @@ class Command(BaseCommand):
 
         # Reset orphaned states
         with transaction.atomic():
-            updated_count = orphaned_states.update(status=GenerationStatusChoices.FAILED)
+            expected = {s.pk: s.plan_id for s in selected}
+            check_cleanup(TopologyPlan.objects.filter(pk__in=expected.values()))
+            targets = orphaned_states.filter(pk__in=expected)
+            if dict(targets.select_for_update().order_by('pk').values_list('pk', 'plan_id')) != expected:
+                raise CommandError('Orphan selection changed. Review the selected plans and retry.')
+            updated_count = targets.update(status=GenerationStatusChoices.FAILED)
 
         # Report results
         self.stdout.write("\n" + "=" * 80)

@@ -11,11 +11,13 @@ Usage:
 
 from django.core.management.base import BaseCommand
 from django.db import transaction, models
+from django.db.models import Q
 from django.core.exceptions import ValidationError
 
 from dcim.models import Cable, Device, Interface
 from extras.models import Tag
 
+from netbox_hedgehog.services.rack_history import check_cleanup
 from netbox_hedgehog.models.topology_planning import (
     TopologyPlan,
     PlanServerClass,
@@ -56,6 +58,7 @@ class Command(BaseCommand):
             help="Remove all data after reporting (only with --report)",
         )
 
+    @transaction.atomic
     def handle(self, *args, **options):
         if options["cleanup_after"] and not options["report"]:
             raise ValidationError("--cleanup-after requires --report")
@@ -63,6 +66,12 @@ class Command(BaseCommand):
         # Check if plan already exists
         existing_plan = TopologyPlan.objects.filter(name=PLAN_NAME).first()
 
+        if options["clean"] or options["cleanup_after"]:
+            # A renamed YAML-owned case and a same-name plan can be different rows.
+            check_cleanup(TopologyPlan.objects.filter(
+                Q(name=PLAN_NAME) | Q(custom_field_data__managed_by="yaml",
+                                      custom_field_data__yaml_case_id="ux_case_128gpu_odd_ports")
+            ))
         if options["clean"] and existing_plan:
             self.stdout.write("🧹 Cleaning up existing case data...")
             self._cleanup_case_data()

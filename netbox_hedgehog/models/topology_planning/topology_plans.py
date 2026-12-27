@@ -6,7 +6,8 @@ They reference NetBox core models (DeviceType, ModuleType) and the custom
 DeviceTypeExtension model for Hedgehog-specific metadata.
 """
 
-from django.db import models
+from django.db import models, router, transaction
+from utilities.querysets import RestrictedQuerySet
 from django.urls import reverse
 from django.core.validators import MinValueValidator
 from django.core.exceptions import ValidationError
@@ -28,6 +29,21 @@ from netbox_hedgehog.choices import (
 from netbox_hedgehog.services._fabric_utils import _legacy_fabric_name_to_class
 
 User = get_user_model()
+
+
+class _RackDeleteQuerySet(RestrictedQuerySet):
+    """Check the whole selection before NetBox schedules per-object delete events."""
+
+    def delete(self):
+        from netbox_hedgehog.services.rack_history import check_deletion
+
+        using = self._db or router.db_for_write(self.model)
+        with transaction.atomic(using=using):
+            check_deletion(self.using(using))
+            return super().delete()
+
+    delete.alters_data = True
+    delete.queryset_only = True
 
 
 class TopologyPlan(NetBoxModel):
@@ -87,7 +103,9 @@ class TopologyPlan(NetBoxModel):
     def get_absolute_url(self):
         return reverse('plugins:netbox_hedgehog:topologyplan_detail', args=[self.pk])
 
-    def delete(self, *args, **kwargs):
+    objects = _RackDeleteQuerySet.as_manager()
+
+    def delete(self, using=None, keep_parents=False):
         """
         Delete plan-owned connections before invoking the default collector.
 
@@ -96,8 +114,13 @@ class TopologyPlan(NetBoxModel):
         deletion collector raises ProtectedError when deleting the plan tree
         unless the connections are removed first.
         """
-        PlanServerConnection.objects.filter(server_class__plan=self).delete()
-        return super().delete(*args, **kwargs)
+        from netbox_hedgehog.services.rack_history import check_deletion
+
+        using = using or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            check_deletion(TopologyPlan.objects.using(using).filter(pk=self.pk))
+            PlanServerConnection.objects.using(using).filter(server_class__plan=self).delete()
+            return super().delete(using=using, keep_parents=keep_parents)
 
     @property
     def last_generated_at(self):
@@ -829,6 +852,16 @@ class PlanServerConnection(NetBoxModel):
 
     def get_absolute_url(self):
         return reverse('plugins:netbox_hedgehog:planserverconnection_detail', args=[self.pk])
+
+    objects = _RackDeleteQuerySet.as_manager()
+
+    def delete(self, using=None, keep_parents=False):
+        from netbox_hedgehog.services.rack_history import check_deletion
+
+        using = using or router.db_for_write(type(self), instance=self)
+        with transaction.atomic(using=using):
+            check_deletion(PlanServerConnection.objects.using(using).filter(pk=self.pk))
+            return super().delete(using=using, keep_parents=keep_parents)
 
     def clean(self):
         """Validate NIC configuration and zone targeting."""

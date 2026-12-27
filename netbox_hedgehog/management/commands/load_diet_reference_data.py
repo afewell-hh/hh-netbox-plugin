@@ -29,12 +29,17 @@ from dcim.models import (
     ModuleTypeProfile,
 )
 
-from netbox_hedgehog.models.topology_planning import BreakoutOption, DeviceTypeExtension
+from netbox_hedgehog.models.topology_planning import BreakoutOption, DeviceTypeExtension, TopologyPlan
+from netbox_hedgehog.services.rack_history import check_cleanup
 from netbox_hedgehog.seed_catalog import (
     NETWORK_TRANSCEIVER_PROFILE_SCHEMA,
     STATIC_NIC_MODULE_TYPES,
     STATIC_TRANSCEIVER_MODULE_TYPES,
 )
+
+
+FORBIDDEN_SLUGS = ('ds5000', 'ds3000', 'es1000-48')
+RETIRED_SLUGS = ('celestica-ds5000-leaf', 'celestica-ds5000-spine', *FORBIDDEN_SLUGS)
 
 
 class Command(BaseCommand):
@@ -66,14 +71,7 @@ class Command(BaseCommand):
         # These rows (ds5000, ds3000, sn5600, es1000-48) are never valid and
         # must not exist after any correct bootstrap, including backup-restore
         # scenarios where migration 0053 may have run before the restore.
-        self._purge_forbidden_0009_slugs()
-
-        # Remove retired legacy DeviceTypes only when explicitly requested.
-        # retire_legacy_device_types() hard-deletes plan data; it must NOT run
-        # unconditionally in a command described as "safe to run multiple times."
-        retired_count = 0
-        if options.get("retire_legacy"):
-            retired_count = self.retire_legacy_device_types()
+        retired_count = self._clean_legacy_types(options.get("retire_legacy", False))
 
         # Load BreakoutOption seed data
         breakout_count = self.load_breakout_options()
@@ -121,6 +119,21 @@ class Command(BaseCommand):
             ))
 
     @transaction.atomic
+    def _clean_legacy_types(self, retire):
+        # Retirement can also remove devices and their cables across plans.
+        # Only preflight a destructive run, never ordinary reference bootstrap.
+        slugs = RETIRED_SLUGS if retire else FORBIDDEN_SLUGS
+        if DeviceType.objects.filter(slug__in=slugs).exists():
+            plans = TopologyPlan.objects.all()
+            if not retire:
+                plans = plans.filter(pk__in=plans.filter(
+                    switch_classes__device_type_extension__device_type__slug__in=slugs
+                ).values('pk'))
+            check_cleanup(plans)
+        self._purge_forbidden_0009_slugs()
+        return self.retire_legacy_device_types() if retire else 0
+
+    @transaction.atomic
     def _purge_forbidden_0009_slugs(self) -> None:
         """
         Unconditionally remove the 4 forbidden DeviceTypes created by migration 0009.
@@ -136,7 +149,6 @@ class Command(BaseCommand):
         )
 
         # sn5600 is intentionally absent: neutral slug, not forbidden.
-        FORBIDDEN_SLUGS = ['ds5000', 'ds3000', 'es1000-48']
         for slug in FORBIDDEN_SLUGS:
             try:
                 dt = DeviceType.objects.get(slug=slug)
@@ -180,13 +192,6 @@ class Command(BaseCommand):
             SwitchPortZone,
         )
 
-        RETIRED_SLUGS = [
-            'celestica-ds5000-leaf',
-            'celestica-ds5000-spine',
-            'ds5000',
-            'ds3000',
-            'es1000-48',
-        ]
         removed = 0
 
         for slug in RETIRED_SLUGS:
