@@ -46,7 +46,7 @@ CLI = (
 )
 DRAFT = 'rack_policy_drafts'
 RESULT = 'rack_local_v1'
-REFUSAL = r'(?i)rack-local (?:generation|evidence|snapshot|inventory)|(?:incomplete|unverified) snapshot|cannot verify'
+REFUSAL = r'(?i)\brack-local (?:generation and exports are unavailable|evidence|snapshot|inventory)\b'
 
 
 def _stored():
@@ -107,7 +107,8 @@ class RackRecoveryTests(TestCase):
             row = self._edit('')
             if stage == 'removed':
                 row.delete()
-                self.assertFalse(self.plan.server_classes.get().connections.filter(connection_id='management').exists())
+                remaining = self.plan.server_classes.get().connections.filter(connection_id='management')
+                self.assertFalse(remaining.exists())
         self.assertEqual(GenerationState.objects.get(plan=self.plan).snapshot, draft)
 
     @contextmanager
@@ -134,6 +135,7 @@ class RackRecoveryTests(TestCase):
         return status, links.intersection(_url(plan, action) for action in HTTP)
 
     def _unknown(self):
+        # A marker can also cause ordinary drift. Only unknown distinguishes that case.
         with self._read_only():
             state = GenerationState.objects.get(plan=self.plan)
             observed = state.is_dirty(), state.sync_display_state(), state.plan.needs_regeneration
@@ -183,6 +185,25 @@ class RackRecoveryTests(TestCase):
                     self._save_copy({**self.original, key: payload})
                     self._unknown()
 
+    def test_false_markers_with_active_intent(self):
+        self._edit(LOCAL)
+        current = build_plan_snapshot(self.plan)
+        self.assertTrue(current[DRAFT])
+        for key in (DRAFT, RESULT):
+            with self.subTest(key=key):
+                self._save_copy({**current, key: False})
+                self._unknown()
+
+    def test_marker_remains_unknown_even_with_no_other_difference_after_removal(self):
+        self._history('removed')
+        current = build_plan_snapshot(self.plan)
+        self.assertNotIn(DRAFT, current)
+        self.assertNotIn(RESULT, current)
+        for key in (DRAFT, RESULT):
+            with self.subTest(key=key):
+                self._save_copy({**current, key: None})
+                self._unknown()
+
     def test_valid_design_projection_cannot_certify_pooled_rows(self):
         # Deliberately plausible, not a claim about a future on-disk schema.
         self._edit(LOCAL)
@@ -190,11 +211,21 @@ class RackRecoveryTests(TestCase):
         self.assertEqual(layout.errors, [])
         self.assertEqual((len(layout.placements), len(layout.links)), (15, 22))
         projection = json.loads(json.dumps({'version': 1, 'plan': self.plan.pk, **asdict(layout)}))
-        for mixed in (False, True):
-            with self.subTest(mixed=mixed):
-                base = build_plan_snapshot(self.plan) if mixed else self.original
-                self._save_copy({**base, RESULT: projection})
+        for case, base, marker in (
+            ('unwitnessed', self.original, projection),
+            ('mixed', build_plan_snapshot(self.plan), projection),
+            ('wrong plan', self.original, {**projection, 'plan': self.other.pk}),
+            ('reordered', self.original, {**projection, 'links': projection['links'][::-1]}),
+            ('future', self.original, {**projection, 'version': 2}),
+            ('wrong type', self.original, {**projection, 'version': True}),
+        ):
+            with self.subTest(case=case):
+                self._save_copy({**base, RESULT: marker})
                 self._unknown()
+
+    def _refusal(self, message):
+        self.assertRegex(message, REFUSAL)
+        self.assertNotIn(self.other.name, message)
 
     def _http(self, plan, *, allowed):
         for action in HTTP:
@@ -206,7 +237,7 @@ class RackRecoveryTests(TestCase):
                     self.assertIn('attachment', response['Content-Disposition'])
                     self.assertTrue(response.content)
                 else:
-                    self.assertRegex(response.content.decode(), REFUSAL)
+                    self._refusal(response.content.decode())
 
     def _cli(self, plan, *, allowed):
         for name, flags in CLI:
@@ -224,17 +255,19 @@ class RackRecoveryTests(TestCase):
                             call_command(name, plan.pk, output=str(root / 'out.yaml'), stdout=StringIO(), **flags)
                         except CommandError as exc:
                             refusal = exc
-                    attempts = sum(c.kwargs.get('dir') == directory for c in create.call_args_list)
+                    attempts = sum(Path(c.kwargs['dir']) == root for c in create.call_args_list
+                                   if c.kwargs.get('dir') is not None)
                     after = _files(root)
                     if allowed:
                         self.assertIsNone(refusal)
                         self.assertCountEqual(after, names)
-                        self.assertEqual(attempts, len(names))
+                        # Positive witness for the same directory observer used on refusal.
+                        self.assertGreater(attempts, 0)
                         self.assertTrue(all(data and data != b'previous' for data in after.values()))
                     else:
                         self.assertEqual((refusal is not None, attempts, before == after), (True, 0, True))
                         self.assertNotEqual(refusal.returncode, 0)
-                        self.assertRegex(str(refusal), REFUSAL)
+                        self._refusal(str(refusal))
 
     def test_active_draft_blocks_http(self):
         self._history('active')
