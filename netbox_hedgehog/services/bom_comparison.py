@@ -17,6 +17,8 @@ from typing import Optional, Tuple
 
 from dcim.models import Device, Module
 
+from .rack_policy import require_pooled_plan
+
 
 class MatchStatus(str, Enum):
     MATCH = "match"
@@ -78,6 +80,7 @@ def compare_plan_vs_generated(plan) -> BOMComparisonResult:
         PlanServerClass, PlanServerNIC, PlanServerConnection,
     )
 
+    require_pooled_plan(plan)
     gs = getattr(plan, 'generation_state', None)
     if gs is None:
         return BOMComparisonResult(

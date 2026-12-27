@@ -32,6 +32,7 @@ from django.core.management.base import BaseCommand, CommandError
 from netbox_hedgehog.choices import GenerationStatusChoices
 from netbox_hedgehog.models.topology_planning import TopologyPlan
 from netbox_hedgehog.services import hhfab
+from netbox_hedgehog.services.rack_policy import pooled_blocker
 from netbox_hedgehog.services.yaml_generator import YAMLGenerator, generate_yaml_for_plan
 
 
@@ -100,6 +101,10 @@ class Command(BaseCommand):
             plan = TopologyPlan.objects.get(pk=plan_id)
         except TopologyPlan.DoesNotExist:
             raise CommandError(f"TopologyPlan with ID {plan_id} does not exist")
+
+        reason = pooled_blocker(plan)
+        if reason:
+            raise CommandError(reason)
 
         self.stdout.write(f"Exporting wiring YAML for plan: {plan.name} (ID: {plan.pk})")
 

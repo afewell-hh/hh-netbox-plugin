@@ -10,6 +10,7 @@ from dcim.models import Cable, Device, Interface
 
 from ..models.topology_planning import GenerationState, PlanServerClass, PlanServerNIC, PlanSwitchClass
 from .port_allocator import PortAllocatorV2, PortSlot
+from .rack_policy import require_pooled_plan
 from .yaml_generator import generate_yaml_for_plan
 
 
@@ -43,6 +44,7 @@ def native_scopes(switches):
 
 
 def current_generation(plan):
+    require_pooled_plan(plan)
     state = getattr(plan, 'generation_state', None)
     _require(state and state.status == 'generated' and state.sync_display_state() == 'in_sync', STALE)
     return state.pk
@@ -171,6 +173,7 @@ def _context(data):
 
 def native_wiring(plan, data):
     """Place the existing full-plan export. Only replace its two legacy namespace defaults."""
+    require_pooled_plan(plan)
     placement = data['placement']
     design = _expected_wiring(plan, placement)
     _check_inventory(plan, design)

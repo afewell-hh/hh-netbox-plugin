@@ -1,4 +1,4 @@
-"""#827 recovery RED, decisions 8126620773 and 8126649807.
+"""#827 recovery, decisions 8126620773 and 8126649807.
 
 Both inventories are genuinely pooled. Only the saved evidence is corrupted
 in these TestCase copies. Nothing here certifies a committed local result.
@@ -33,7 +33,8 @@ from .test_rack_local_contract import FRONTEND, MGMT_UPLINKS, _export, _inventor
 from .test_rack_local_lifecycle import _files, _rows, _url
 from .test_rack_local_physical import POOLED_SEVEN
 from .test_rack_local_red import _Select
-from .test_rack_local_transaction import _snapshot
+from .test_rack_local_safety import SafetyChecks
+from .test_rack_local_transaction import _isolated_edit, _snapshot
 from .test_rack_local_transaction_inventory import assert_physical, assert_test_target, ordinary
 
 
@@ -54,7 +55,7 @@ def _stored():
     return {**_snapshot(), **_rows(CablePath, InterfaceTemplate)}
 
 
-class RackRecoveryTests(TestCase):
+class RackRecoveryTests(SafetyChecks, TestCase):
     setUp = lifecycle.RackLocalLifecycleTests.setUp
     _choose = drafts.RackDraftTests._choose
 
@@ -351,3 +352,77 @@ class RackRecoveryTests(TestCase):
             expected = _pairs(POOLED_SEVEN + FRONTEND + MGMT_UPLINKS[:4])
             self.assertEqual(_pairs(_inventory_edges(inventory)), expected)
             self.assertEqual(_pairs(csv), expected)
+
+    def test_stale_detail_cannot_submit_or_preview_replacement(self):
+        # A previously open page cannot authorize either generation path.
+        self.assertContains(self.client.get(self.plan.get_absolute_url()), 'id="generate-form"')
+        self._save_copy({**self.original, RESULT: None})
+        with self._read_only():
+            page = self.client.get(self.plan.get_absolute_url())
+            self.assertNotContains(page, 'id="generate-form"')
+            self.assertNotContains(page, 'Preview rack placement')
+            self.assertContains(page, 'rack-local evidence')
+            self.assertContains(page, 'Calculate design')
+            self.assertContains(self.client.get(_url(self.plan, 'generate')), 'rack-local evidence', status_code=400)
+
+    def test_history_refuses_both_generation_posts_before_writes(self):
+        from django.contrib.messages import get_messages
+
+        self._history('blank')
+        for action in ('generate', 'generate_update'):
+            with self.subTest(action=action), _isolated_edit():
+                with self._read_only():
+                    response = self.client.post(_url(self.plan, action))
+                self.assertRedirects(response, self.plan.get_absolute_url(), fetch_redirect_response=False)
+                self.assertIn('rack-local evidence', ' '.join(str(m) for m in get_messages(response.wsgi_request)))
+
+    def test_plan_permissions_precede_history_diagnostics(self):
+        self._empty_result()
+        self._actor(other=True)
+        for method, action in [('post', 'generate'), ('post', 'generate_update'), ('get', 'generate'),
+                               ('get', 'native_export'), *(('get', name) for name in HTTP)]:
+            with self.subTest(method=method, action=action):
+                response = getattr(self.client, method)(_url(self.plan, action))
+                self.assertEqual(response.status_code, 403)
+                self.assertNotContains(response, 'rack-local evidence', status_code=403)
+
+    def test_services_recheck_evidence_after_selection(self):
+        from django.core.exceptions import ValidationError
+        from netbox_hedgehog.services.bom_comparison import compare_plan_vs_generated
+        from netbox_hedgehog.services.bom_export import get_plan_bom, get_plan_bom_by_device
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+        from netbox_hedgehog.services.inventory_export import get_plan_inventory
+        from netbox_hedgehog.services.native_wiring import current_generation
+        from netbox_hedgehog.services.yaml_generator import YAMLGenerator
+
+        self.assertEqual(self.plan.generation_state.snapshot, self.original)
+        generator = DeviceGenerator(self.plan)
+        yaml = YAMLGenerator(self.plan)
+        self._save_copy({**self.original, RESULT: False})
+        reads = (get_plan_inventory, get_plan_bom, get_plan_bom_by_device, compare_plan_vs_generated,
+                 current_generation, DeviceGenerator)
+        for service in (*reads, yaml.generate, generator.generate_all, generator._cleanup_generated_objects):
+            with self.subTest(service=service.__name__), _isolated_edit():
+                with self._read_only(), self.assertRaisesRegex(ValidationError, 'rack-local evidence'):
+                    if service in reads:
+                        service(self.plan)
+                    else:
+                        service()
+
+    def test_dispatched_job_cannot_overwrite_late_evidence(self):
+        from .test_rack_local_safety import _observe
+
+        dispatch = self._enqueue(self.plan)
+        self._save_copy({**self.original, RESULT: {}})
+        before = _stored()
+        own, = [row for row in before['GenerationState'] if row['plan_id'] == self.plan.pk]
+        self.assertEqual((own['job_id'], own['status']), (dispatch.keywords['job'].pk, 'queued'))
+        own['status'] = 'failed'
+        with _observe('__init__') as writer:
+            job = self._run_fresh(dispatch)
+        self.assertIn(job.status, ('errored', 'failed'))
+        self.assertIn('rack_local_stale', str(job.error) + str(job.log_entries))
+        writer.assert_not_called()
+        after = _stored()
+        self.assertEqual([name for name in before if name != 'Job' and before[name] != after[name]], [])
+        assert_physical(self, self.plan, local=False)

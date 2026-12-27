@@ -23,7 +23,9 @@ from .. import models, tables, forms, choices
 from ..forms.native_export import NativeExportForm
 from ..services.native_wiring import SHAPE, current_generation, native_scopes, native_wiring
 from ..services.device_generator import DeviceGenerator
-from ..services.rack_policy import PENDING as RACK_PENDING, local_connections
+from ..services.rack_policy import (
+    PENDING as RACK_PENDING, UNVERIFIED, has_saved_rack_evidence, local_connections, pooled_blocker,
+)
 from ..utils.topology_calculations import update_plan_calculations
 from ..services.yaml_generator import YAMLGenerator, generate_yaml_for_plan
 from ..jobs.device_generation import DeviceGenerationJob
@@ -265,7 +267,7 @@ class TopologyPlanView(generic.ObjectView):
 
         # BOM context injection (#382)
         from netbox_hedgehog.services.bom_export import get_plan_bom
-        rack_pending = local_connections(instance).exists()
+        rack_pending = pooled_blocker(instance)
         gs_for_bom = getattr(instance, 'generation_state', None)
         if not rack_pending and gs_for_bom is not None and gs_for_bom.status == choices.GenerationStatusChoices.GENERATED:
             plan_bom = get_plan_bom(instance)
@@ -317,7 +319,8 @@ class TopologyPlanView(generic.ObjectView):
             'show_failure_report': show_failure_report,
             'mismatch_rows': mismatch_rows,
             'bay_error_rows': bay_error_rows,
-            'rack_pending': RACK_PENDING if rack_pending else '',
+            'rack_pending': rack_pending,
+            'can_preview_racks': can_calculate_design and bool(rack_pending) and local_connections(instance).exists(),
             'plan_bom': plan_bom,
             'plan_bom_comparison': plan_bom_comparison,
             'sync_display_state': sync_display_state,
@@ -388,6 +391,16 @@ def _rack_preview(request, plan, *, submitting=False):
     return {'resolution': resolution, 'destination': destination}
 
 
+def _generation_refusal(request, plan):
+    """Check after plan authorization, before recalculation, queuing or cleanup."""
+    if has_saved_rack_evidence(plan):
+        messages.error(request, UNVERIFIED)
+        return redirect(plan.get_absolute_url())
+    if local_connections(plan).exists():
+        return _refuse_rack_generation(request, plan)
+    return None
+
+
 def _refuse_rack_generation(request, plan):
     # Never allow successful preflight alone to invoke the pooled generator.
     context = _rack_preview(request, plan, submitting=True)
@@ -416,20 +429,24 @@ class TopologyPlanGenerateView(PermissionRequiredMixin, View):
     def get(self, request, pk):
         _require_topologyplan_change_permission(request)
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
+        _require_topologyplan_change_permission(request, plan)
         if local_connections(plan).exists():
-            _require_topologyplan_change_permission(request, plan)
             return render(request, self.template_name, {
-                'object': plan, 'rack_pending': RACK_PENDING, **_rack_preview(request, plan),
+                'object': plan, 'rack_pending': UNVERIFIED if has_saved_rack_evidence(plan) else RACK_PENDING,
+                **_rack_preview(request, plan),
             })
+        if has_saved_rack_evidence(plan):
+            return HttpResponseBadRequest(UNVERIFIED)
         context = self._build_context(plan)
         return render(request, self.template_name, context)
 
     def post(self, request, pk):
         _require_topologyplan_change_permission(request)
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
-        if local_connections(plan).exists():
-            _require_topologyplan_change_permission(request, plan)
-            return _refuse_rack_generation(request, plan)
+        _require_topologyplan_change_permission(request, plan)
+        refusal = _generation_refusal(request, plan)
+        if refusal is not None:
+            return refusal
         # DIET-607: rack-enabled generation requires rack DCIM permissions on
         # this (synchronous) path too — must not bypass rack RBAC.
         _require_rack_permissions(request, plan)
@@ -561,8 +578,9 @@ class TopologyPlanGenerateUpdateView(View):
         # Enforce change_topologyplan permission (supports ObjectPermission)
         _require_topologyplan_change_permission(request, plan)
 
-        if local_connections(plan).exists():
-            return _refuse_rack_generation(request, plan)
+        refusal = _generation_refusal(request, plan)
+        if refusal is not None:
+            return refusal
 
         # Pre-flight: check transceiver bay readiness before enforcing DCIM perms
         # so the error is visible to plan editors even without device-creation perms.
@@ -791,8 +809,9 @@ class TopologyPlanExportView(PermissionRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         _require_topologyplan_change_permission(request, plan)
 
-        if local_connections(plan).exists():
-            return HttpResponseBadRequest(RACK_PENDING)
+        reason = pooled_blocker(plan)
+        if reason:
+            return HttpResponseBadRequest(reason)
         # ===== PRECONDITION VALIDATION (DIET-139) =====
         # Export requires device generation to be completed
 
@@ -942,8 +961,9 @@ class TopologyPlanBOMCSVView(LoginRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         if not request.user.has_perm('netbox_hedgehog.view_topologyplan', plan):
             raise PermissionDenied
-        if local_connections(plan).exists():
-            return HttpResponseBadRequest(RACK_PENDING)
+        reason = pooled_blocker(plan)
+        if reason:
+            return HttpResponseBadRequest(reason)
         gs = getattr(plan, 'generation_state', None)
 
         if gs is None:
@@ -980,8 +1000,9 @@ class TopologyPlanBOMPerDeviceCSVView(LoginRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         if not request.user.has_perm('netbox_hedgehog.view_topologyplan', plan):
             raise PermissionDenied
-        if local_connections(plan).exists():
-            return HttpResponseBadRequest(RACK_PENDING)
+        reason = pooled_blocker(plan)
+        if reason:
+            return HttpResponseBadRequest(reason)
         gs = getattr(plan, 'generation_state', None)
         if gs is None:
             return HttpResponseBadRequest(
@@ -1017,8 +1038,9 @@ class TopologyPlanBOMComparisonCSVView(LoginRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         if not request.user.has_perm('netbox_hedgehog.view_topologyplan', plan):
             raise PermissionDenied
-        if local_connections(plan).exists():
-            return HttpResponseBadRequest(RACK_PENDING)
+        reason = pooled_blocker(plan)
+        if reason:
+            return HttpResponseBadRequest(reason)
         gs = getattr(plan, 'generation_state', None)
         if gs is None:
             return HttpResponseBadRequest(

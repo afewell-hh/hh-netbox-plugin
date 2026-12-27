@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 from dcim.models import Cable, Device, Interface, Module
 
+from .rack_policy import require_pooled_plan
+
 
 @dataclass(frozen=True)
 class PlanInventory:
@@ -22,6 +24,7 @@ class PlanInventory:
 
 
 def get_plan_inventory(plan) -> PlanInventory:
+    require_pooled_plan(plan)
     plan_id = str(plan.pk)
 
     devices = list(

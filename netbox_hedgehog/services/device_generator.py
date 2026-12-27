@@ -170,7 +170,9 @@ class DeviceGenerator:
         """
         from dcim.models import Cable, Rack
         from netbox_hedgehog.models.topology_planning import PlanLocalityRange
+        from .rack_policy import require_pooled_plan
 
+        require_pooled_plan(self.plan)
         plan_id = str(self.plan.pk)
 
         # 0) Locality report rows (plan-scoped; CASCADE FKs, no PROTECT targets).

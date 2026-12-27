@@ -28,12 +28,10 @@ from django.db import transaction
 from dcim.choices import SiteStatusChoices
 from dcim.models import Site
 
-from netbox_hedgehog.models.topology_planning import GenerationState, TopologyPlan
+from netbox_hedgehog.models.topology_planning import TopologyPlan
 from netbox_hedgehog.services.device_generator import DeviceGenerator
-from netbox_hedgehog.services.rack_policy import PENDING, local_connections
+from netbox_hedgehog.services.rack_policy import PENDING, has_saved_rack_evidence, local_connections
 from netbox_hedgehog.utils.topology_calculations import update_plan_calculations
-
-from .rebuild_generation_snapshot import has_rack_evidence
 
 
 class Command(BaseCommand):
@@ -74,8 +72,7 @@ class Command(BaseCommand):
         # Both CLI modes can write before DeviceGenerator checks the policy.
         if local_connections(plan).exists():
             raise CommandError(f'{PENDING} Use Preview rack placement on the plan page.')
-        snapshot = GenerationState.objects.filter(plan=plan).values_list('snapshot', flat=True).first()
-        if has_rack_evidence(snapshot):
+        if has_saved_rack_evidence(plan):
             raise CommandError(
                 f'Plan {plan.pk} has stored rack-local evidence. Review the previous inventory before replacement.'
             )

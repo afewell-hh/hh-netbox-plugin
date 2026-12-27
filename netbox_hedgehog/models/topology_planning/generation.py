@@ -15,6 +15,7 @@ from netbox_hedgehog.choices import GenerationStatusChoices
 from netbox_hedgehog.utils.snapshot_builder import (
     build_plan_snapshot,
     compare_snapshots,
+    has_rack_evidence,
 )
 
 # Display-only sync classification values (issue #739).
@@ -108,9 +109,9 @@ def classify_snapshot_sync(current, saved) -> str:
 
     Returns SYNC_IN_SYNC, SYNC_CHANGED or SYNC_SNAPSHOT_INCOMPLETE.
 
-    SYNC_SNAPSHOT_INCOMPLETE means the ONLY discrepancy is omission of known
-    historical server-class keys on correctly matched identities; those saved
-    values are unknown (neither changed nor proved in sync). A temporary
+    A saved rack marker has no verifiable generation receipt. It takes
+    precedence over equality and ordinary changes. For legacy omissions of
+    known server-class keys on matched identities, a temporary
     projection is used solely for this classification; it is never returned,
     persisted, or used by compare_snapshots()/is_dirty() or any admission logic.
     Record shapes, required fields and identities of BOTH snapshots are
@@ -118,7 +119,7 @@ def classify_snapshot_sync(current, saved) -> str:
     evidence is incomplete (never in sync, never a claimed modification),
     even when the two inputs are identical.
     """
-    if not isinstance(saved, dict) or not isinstance(current, dict):
+    if has_rack_evidence(saved) or not isinstance(saved, dict) or not isinstance(current, dict):
         return SYNC_SNAPSHOT_INCOMPLETE
 
     # CAGE37 snapshot_contract_v1: an invalid/malformed/unknown-version NIC
@@ -260,6 +261,8 @@ class GenerationState(models.Model):
             Uses shared snapshot builder (netbox_hedgehog.utils.snapshot_builder)
             to ensure consistency with DeviceGenerator snapshot logic.
         """
+        if has_rack_evidence(self.snapshot):
+            return True
         current = build_plan_snapshot(self.plan)
         # snapshot_contract_v1: invalid extension on either side is dirty
         # BEFORE equality (including identical invalid). Missing-vs-present
@@ -275,6 +278,8 @@ class GenerationState(models.Model):
         Does not alter is_dirty() or needs_regeneration; for an incomplete
         snapshot those remain True. Grants no generation or retry authority.
         """
+        if has_rack_evidence(self.snapshot):
+            return SYNC_SNAPSHOT_INCOMPLETE
         if current is None:
             current = build_plan_snapshot(self.plan)
         return classify_snapshot_sync(current, self.snapshot)

@@ -1894,6 +1894,18 @@ class NativeDownloadTest(TestCase):
         self.data['generation'] = self.plan.generation_state.pk
         self.assertEqual(self.download(), original)
 
+    def test_saved_rack_marker_blocks_an_already_open_native_download(self):
+        self.grant()
+        self.download()
+        state = self.plan.generation_state
+        snapshot = {**state.snapshot, 'rack_local_v1': None}
+        self.assertEqual(GenerationState.objects.filter(pk=state.pk).update(snapshot=snapshot), 1)
+        self.assertNotContains(self.client.get(self.plan.get_absolute_url()), self.url)
+        self.assertContains(self.client.get(self.url), 'rack-local evidence', status_code=400)
+        self.refuse('rack-local evidence')
+        state.refresh_from_db()
+        self.assertEqual(state.snapshot, snapshot)
+
     def test_stale_plan_and_incomplete_generation(self):
         self.grant()
         self.plan.server_classes.update(quantity=2)

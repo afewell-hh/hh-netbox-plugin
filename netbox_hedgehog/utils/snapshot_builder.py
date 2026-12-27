@@ -16,6 +16,11 @@ if TYPE_CHECKING:
 _LIVE = object()
 
 
+def has_rack_evidence(snapshot):
+    """A saved marker of either kind needs verification, even if empty or invalid."""
+    return isinstance(snapshot, dict) and ('rack_policy_drafts' in snapshot or 'rack_local_v1' in snapshot)
+
+
 def build_plan_snapshot(plan: 'TopologyPlan', nic_cage_extension=_LIVE) -> dict:
     """
     Build comprehensive snapshot of plan state for generation tracking.

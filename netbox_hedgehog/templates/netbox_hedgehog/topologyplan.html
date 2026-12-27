@@ -170,10 +170,8 @@
                 </form>
                 {% endif %}
                 {% if rack_pending %}
-                <div class="alert alert-warning" role="alert">{{ rack_pending }}
-                    Downloads are unavailable for this draft. Earlier inventory is unchanged.
-                </div>
-                {% if can_calculate_design %}
+                <div class="alert alert-warning" role="alert">{{ rack_pending }}</div>
+                {% if can_preview_racks %}
                 <a class="btn btn-outline-primary mb-2" href="{% url 'plugins:netbox_hedgehog:topologyplan_generate' pk=object.pk %}">Preview rack placement</a>
                 {% endif %}
                 {% else %}

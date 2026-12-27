@@ -302,6 +302,16 @@ nor proof the plan is in sync. Generated inventory, BOM and downloads stay visib
 unchanged, and nothing is retried automatically. Real differences (quantities, classes,
 connections, zones) still show **Out of Sync**.
 
+If the page also warns that **stored rack-local evidence cannot be verified**,
+the saved record cannot establish which switches and cables were generated.
+Generation, wiring downloads and inventory or BOM exports are blocked. Changing
+the rack selection back or removing a connection cannot validate that record.
+Keep the previous inventory intact and have an administrator review it before
+replacement. Rebuilding a snapshot from design inputs cannot verify wiring.
+
+If you only edited a draft over an ordinary generated plan, reverting that edit
+restores access when the original saved result still matches.
+
 Note: a web server reload does not prove the background worker has refreshed its code, and
 a fresh interpreter read does not attest the resident worker's loaded modules.
 

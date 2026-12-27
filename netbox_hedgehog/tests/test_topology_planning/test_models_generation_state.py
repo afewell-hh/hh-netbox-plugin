@@ -690,6 +690,17 @@ class SnapshotSyncDisplayClassificationTests(TestCase):
         saved = self._snap(servers=[self._server('b'), self._server('a')])
         self.assertEqual(self.classify(current, saved), 'in_sync')
 
+    def test_saved_rack_marker_precedes_equality_and_design_drift(self):
+        for key in ('rack_policy_drafts', 'rack_local_v1'):
+            for value in (None, False, {}, [], {'version': 1}):
+                with self.subTest(key=key, value=value):
+                    marked = self._snap(**{key: value})
+                    self.assertEqual(self.classify(marked, marked), 'snapshot_incomplete')
+                    self.assertEqual(self.classify(self._snap(), marked), 'snapshot_incomplete')
+        # An active edit alone is ordinary drift over a verified pooled result.
+        draft = self._snap(rack_policy_drafts=[{'connection': 'management'}])
+        self.assertEqual(self.classify(draft, self._snap()), 'changed')
+
     def test_three_missing_keys_is_incomplete(self):
         current = self._snap()
         self.assertEqual(self.classify(current, self._strip(current)), 'snapshot_incomplete')

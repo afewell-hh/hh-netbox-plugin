@@ -58,15 +58,16 @@ class DeviceGenerationJob(JobRunner):
 
         self.logger.info(f"Starting device generation for plan: {plan.name} (ID: {plan.pk})")
 
-        from netbox_hedgehog.services.rack_policy import PENDING, local_connections
+        from netbox_hedgehog.services.rack_policy import pooled_blocker
 
-        if local_connections(plan).exists():
+        reason = pooled_blocker(plan)
+        if reason:
             # A connection can change after an ordinary job was admitted.
             # Fail only our queued attempt, never take ownership from a newer job.
             GenerationState.objects.filter(
                 plan=plan, job_id=self.job.pk, status=GenerationStatusChoices.QUEUED,
             ).update(status=GenerationStatusChoices.FAILED)
-            raise ValueError(f'rack_local_stale: {PENDING}')
+            raise ValueError(f'rack_local_stale: {reason}')
 
         # Get or create GenerationState and update to IN_PROGRESS
         state, created = GenerationState.objects.get_or_create(

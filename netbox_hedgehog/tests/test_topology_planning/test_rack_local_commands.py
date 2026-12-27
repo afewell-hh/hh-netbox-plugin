@@ -297,14 +297,14 @@ class SelectedCommandTests(TestCase):
         self.assertEqual(row.update(rack_policy='unknown-827'), 1)
         self._deny_both(self.first)
 
-    def test_previous_false_sync_preserved_even_after_explicit_opt_out(self):
+    def test_saved_draft_stays_unverified_even_after_explicit_opt_out(self):
         self._choose(self.first, POLICY)
         candidate = build_plan_snapshot(self.first)
         self.assertTrue(candidate['rack_policy_drafts'])
         self._set_snapshot(self.first, candidate)
         state = GenerationState.objects.get(plan=self.first)
-        # Characterize the previous defect. A command refusal cannot repair it.
-        self.assertEqual((state.is_dirty(), state.sync_display_state()), (False, 'in_sync'))
+        # Equal draft dictionaries cannot certify the previous pooled result.
+        self.assertEqual((state.is_dirty(), state.sync_display_state()), (True, 'snapshot_incomplete'))
         self._deny_both(self.first)
         self._choose(self.first, '')
         self._deny_both(self.first, historical=True)

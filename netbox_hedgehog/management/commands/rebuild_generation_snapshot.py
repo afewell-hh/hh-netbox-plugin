@@ -10,13 +10,7 @@ from django.db import transaction
 from netbox_hedgehog.models.topology_planning import (
     GenerationState, PlanServerClass, PlanServerConnection, TopologyPlan,
 )
-from netbox_hedgehog.utils.snapshot_builder import build_plan_snapshot
-
-
-def has_rack_evidence(snapshot):
-    # The value may be empty or invalid. Its presence still matters after
-    # opt-out or deletion of the connection that produced it.
-    return isinstance(snapshot, dict) and ('rack_policy_drafts' in snapshot or 'rack_local_v1' in snapshot)
+from netbox_hedgehog.utils.snapshot_builder import build_plan_snapshot, has_rack_evidence
 
 
 def _refuse(plan_id):

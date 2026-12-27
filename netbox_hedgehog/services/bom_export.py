@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 from dcim.models import Device, Module
 
+from .rack_policy import require_pooled_plan
+
 _CABLE_ASSEMBLY_MEDIUMS = frozenset({'DAC', 'ACC'})
 _CABLE_ASSEMBLY_TYPES = frozenset({'DAC', 'ACC', 'AOC'})
 
@@ -85,6 +87,7 @@ def get_plan_bom(plan, *, include_links=False) -> PlanBOM:
     Modules are scoped via device__custom_field_data__hedgehog_plan_id.
     Switch-side DAC/ACC modules are suppressed; count preserved for audit.
     """
+    require_pooled_plan(plan)
     plan_id = str(plan.pk)
     modules = Module.objects.filter(
         device__custom_field_data__hedgehog_plan_id=plan_id,
@@ -323,6 +326,7 @@ def get_plan_bom_by_device(plan) -> PlanBOMPerDevice:
     Grouping key adds device_name, hedgehog_class, device_role — one row
     per (device_name, section, module_type_id) combination.
     """
+    require_pooled_plan(plan)
     plan_id = str(plan.pk)
     modules = Module.objects.filter(
         device__custom_field_data__hedgehog_plan_id=plan_id,

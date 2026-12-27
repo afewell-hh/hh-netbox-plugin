@@ -1,11 +1,17 @@
 """Explicit rack intent. Never send an opted-in draft to the pooled allocator."""
 from django.core.exceptions import ValidationError
 
-from netbox_hedgehog.models.topology_planning import PlanServerConnection
+from netbox_hedgehog.models.topology_planning import GenerationState, PlanServerConnection
+from netbox_hedgehog.utils.snapshot_builder import has_rack_evidence
 
 PENDING = (
     'This draft requires one management switch per occupied rack. '
     'Calculate or preview the design. Rack-local generation and exports are unavailable.'
+)
+
+UNVERIFIED = (
+    'Stored rack-local evidence cannot be verified. Generation and downloads are blocked. '
+    'Review the previous inventory before replacing it.'
 )
 
 
@@ -13,9 +19,25 @@ def local_connections(plan):
     return PlanServerConnection.objects.filter(server_class__plan=plan).exclude(rack_policy='')
 
 
-def require_pooled_plan(plan):
+def has_saved_rack_evidence(plan):
+    # Do not trust a reverse relation cached before an edit or job dispatch.
+    snapshot = GenerationState.objects.filter(plan_id=plan.pk).values_list('snapshot', flat=True).first()
+    return has_rack_evidence(snapshot)
+
+
+def pooled_blocker(plan):
+    """Only an unmarked result and no current rack policy permit pooled operations."""
+    if has_saved_rack_evidence(plan):
+        return UNVERIFIED
     if local_connections(plan).exists():
-        raise ValidationError(PENDING, code='rack_local_unsupported')
+        return PENDING
+    return None
+
+
+def require_pooled_plan(plan):
+    reason = pooled_blocker(plan)
+    if reason:
+        raise ValidationError(reason, code='rack_local_unsupported')
 
 
 def validate_connection_policy(connection):
