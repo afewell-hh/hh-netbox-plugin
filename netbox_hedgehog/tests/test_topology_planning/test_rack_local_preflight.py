@@ -169,6 +169,38 @@ class RackPreflightTests(SafetyChecks, TestCase):
         self.assertIn('device name', boundary._text(self._page()))
         self._refused('device name')
 
+    def test_device_case_collision_is_site_scoped_and_private(self):
+        self.plan = self._plan('R2', local=True)
+        self.other = _second_draft(self.plan).plan
+        site = Site.objects.create(slug=DeviceGenerator.DEFAULT_SITE_SLUG, name='Target')
+        elsewhere = Site.objects.create(slug='elsewhere', name='Elsewhere')
+        attrs = dict(name='H-06', role=DeviceRole.objects.create(name='Manual', slug='manual-827'),
+                     device_type=self.plan.server_classes.get().server_device_type, status='active')
+        Device.objects.create(site=elsewhere, **attrs)
+        self.assertIn('No inventory conflicts found', boundary._text(self._page()))
+        Device.objects.create(site=site, **attrs)
+        conflict = 'A planned device name is already in use'
+        text = boundary._text(self._page())
+        self.assertIn(conflict, text)
+        self.assertNotIn('No inventory conflicts found', text)
+        self.assertNotIn('H-06', text)
+        self._refused(conflict)
+        self._actor(rights=())
+        text = boundary._text(self._page())
+        self.assertIn('Live inventory was not checked', text)
+        self.assertNotIn(conflict, text)
+        for action in ('generate', 'generate_update'):
+            self.assertEqual(self.client.post(_url(self.plan, action)).status_code, 403)
+
+    def test_case_collision_within_plan_blocks_preview_and_both_submissions(self):
+        self.plan = self._plan('R2', local=True)
+        template = self.plan.naming_templates.get(device_category='server')
+        physical._write(template, pattern='L-{index:02d}')
+        text = boundary._text(self._page())
+        self.assertIn('duplicate name', text)
+        self.assertNotIn('No inventory conflicts found', text)
+        self._refused('duplicate name')
+
     def test_change_only_planner_sees_plan_but_no_inventory_diagnostics(self):
         self.plan = self._plan('R2', local=True)
         self.other = _second_draft(self.plan).plan

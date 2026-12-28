@@ -88,6 +88,22 @@ class RackResolutionTests(TestCase):
                 self.assertEqual(writes, [])
                 transaction.set_rollback(True)
 
+    def test_device_case_collision_preserves_counts_and_distinct_rack_namespace(self):
+        plan = self._draft(local=True)
+        # A rack and a host may share a name. Device labels retain their original case.
+        physical._write(plan.naming_templates.get(device_category='rack'), pattern='H-{index:02d}')
+        server = plan.naming_templates.get(device_category='server')
+        physical._write(server, pattern='H-{index:02d}')
+        self.assertEqual(update_plan_calculations(plan)['errors'], [])
+        layout = resolve_rack_plan(plan)
+        self.assertIn('H-01', [p.name for p in layout.placements])
+        self.assertIn('H-01', [r.rack for r in layout.racks])
+        # A server and a leaf would both occupy NetBox's device namespace.
+        physical._write(server, pattern='L-{index:02d}')
+        with boundary._observe_writes() as writes:
+            self._refusal(plan, 'rack_local_conflict', 'duplicate name')
+        self.assertEqual(writes, [])
+
     def test_invalid_spare_and_uplink_templates_cannot_count_as_capacity(self):
         plan = self._draft(local=True)
         self.assertEqual(update_plan_calculations(plan)['errors'], [])
