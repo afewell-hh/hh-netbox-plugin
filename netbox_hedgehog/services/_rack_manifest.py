@@ -87,6 +87,19 @@ def _scalar(value):
     refuse('unsupported')
 
 
+def _native_json(value, depth=0):
+    """Bound untrusted references before encoding. Native V1 has no floats."""
+    if depth > 24:
+        return False
+    if type(value) is dict:
+        return all(type(k) is str and _native_json(v, depth + 1) for k, v in value.items())
+    if type(value) is list:
+        return all(_native_json(v, depth + 1) for v in value)
+    if type(value) is int:
+        return -(2**63) <= value < 2**63
+    return value is None or type(value) in (bool, str)
+
+
 def _encoded(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False, default=_scalar).encode()
 
@@ -207,7 +220,7 @@ def _consistent(*, plan_id, site_id, actor_id, mode, state_id, accepted_at, gene
     if (any(type(pk) is not int or not 0 < pk < 2**63 for pk in (plan_id, site_id, actor_id, state_id))
             or any(type(pk) is not UUID for pk in (generation_id, attempt_id, request_id))
             or type(accepted_at) is not datetime or not is_aware(accepted_at)
-            or mode not in ('local', 'pooled')):
+            or mode not in ('local', 'pooled') or not _native_json(layout)):
         return False
     plan = TopologyPlan.objects.select_for_update().get(pk=plan_id)
     receipt = RackAcceptance.objects.select_for_update().get(plan=plan)

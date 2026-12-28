@@ -166,6 +166,17 @@ class RackDesignTests(ScenarioInputs, TestCase):
             self.assertFalse(self.reader.matches(self.plan.pk, invalid))
         self.assertEqual(writes, [])
 
+    def test_short_racks_never_return_partial_layouts(self):
+        good = self.current()
+        physical._ports(self.plan, 'l', 'oob', [1, 2])
+        for hosts, failures in ((7, 2), (4, 1)):
+            with self.subTest(hosts=hosts):
+                physical._write(self.server, quantity=hosts)
+                self.invalid(good)
+                result = self.reader.project(self.plan.pk)
+                self.assertEqual(result['errors'], ['rack_local_capacity'] * failures)
+                self.assertEqual(result['inputs']['servers'][0]['quantity'], hosts)
+
     def test_invalid_and_geometry(self):
         good = self.current()
         for case in self.inputs['individual_changes_after_valid_opt_in']:
@@ -175,6 +186,8 @@ class RackDesignTests(ScenarioInputs, TestCase):
         spine = physical._switch(self.plan, 'm').device_type_extension
         spare = InterfaceTemplate.objects.get(device_type=spine.device_type, name='E1/4')
         for obj, fields in [
+            (self.management, dict(rack_policy='unknown')),
+            (self.plan.naming_templates.get(device_category='leaf'), dict(pattern='{index[0]}')),
             (spare, dict(enabled=False)), (spare, dict(type='1000base-t')),
             (spine, dict(supported_breakouts=True)), (spine, dict(hedgehog_roles='spine')),
             (self.management.target_zone, dict(allocation_order=[True])),
