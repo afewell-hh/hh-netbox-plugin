@@ -6,13 +6,19 @@ R2 pairs and sample identity sets, not a substitute for the full manifest reader
 The server supplies binding and authorization separately from the presented key.
 The result describes requirements, never permission to write or export.
 """
+from contextlib import contextmanager
 from copy import deepcopy
 from importlib import import_module
 import json
 from unittest.mock import patch
 from uuid import UUID
 
+from django.db import connections
+from django.db.transaction import on_commit
 from django.test import SimpleTestCase
+
+from netbox_hedgehog.jobs.device_generation import DeviceGenerationJob
+from netbox_hedgehog.services import rack_transaction
 
 from .rack_local_fixture import read_input
 from .test_rack_local_contract import FRONTEND, LOCAL, MGMT_UPLINKS
@@ -70,11 +76,14 @@ RESULT_A = result(A, GA, 2, 100)
 RESULT_C = result(C, GC, 8, 300)
 RESULT_D = result(D, GD, 8, 400, pooled=True)
 # Independent inputs. Never derive observations by looking at a receipt.
-OBS_A = dict(plan=PLAN, attempt=A, generation=GA, before=None, site=7,
+OBS_A = dict(plan=PLAN, attempt=A, generation=GA, before=None, site=7, used=30,
+             pairs=LOCAL + MGMT_UPLINKS + FRONTEND,
              devices=list(range(100, 115)), racks=[100, 101, 102], cables=list(range(100, 122)))
-OBS_C = dict(plan=PLAN, attempt=C, generation=GC, before=GA, site=7,
+OBS_C = dict(plan=PLAN, attempt=C, generation=GC, before=GA, site=7, used=30,
+             pairs=LOCAL + MGMT_UPLINKS + FRONTEND,
              devices=list(range(300, 315)), racks=[300, 301, 302], cables=list(range(300, 322)))
-OBS_D = dict(plan=PLAN, attempt=D, generation=GD, before=GA, site=7,
+OBS_D = dict(plan=PLAN, attempt=D, generation=GD, before=GA, site=7, used=26,
+             pairs=POOLED_SEVEN + MGMT_UPLINKS[:4] + FRONTEND,
              devices=list(range(400, 414)), racks=[], cables=list(range(400, 420)))
 
 
@@ -205,6 +214,7 @@ def lifecycle_cases():
     busy = answer(GA, B, 'queued', active=B, hold=True, next_step='busy')
     yield 'queued', pending, busy
     yield 'matching-delivery', deliver(pending), dict(busy, disposition='verify_under_lock')
+    yield 'revoked-delivery', dict(deliver(pending), authorized=False), DENIED
     for field, value in [('actor', 18), ('base', GC), ('attempt', C), ('plan', OTHER),
                          ('job', dict(JOB_B, pk=72)), ('job', dict(JOB_B, queue=uid(502)))]:
         label = 'queue' if field == 'job' and value['pk'] == 71 else field
@@ -263,6 +273,8 @@ def request_cases():
         form = probe(after_c(), 'form', plan=PLAN, state=STATE, generation=generation,
                      event=uid(1008), revision=revision)
         yield 'form-' + label, form, dict(OK_C, disposition=outcome)
+        if label == 'current':
+            yield 'revoked-form', dict(form, authorized=False), DENIED
     yield 'form-old-event', probe(after_c(), 'form', plan=PLAN, state=STATE, generation=GC,
                                   event=uid(1002), revision=8), dict(OK_C, disposition='reload')
 
@@ -304,7 +316,14 @@ def broken_cases():
         ('fork', ('events', 6, 'previous'), uid(1005)),
         ('foreign-predecessor', ('events', 3, 'plan'), OTHER),
         ('duplicate-result', ('events', 7, 'result', 'generation'), GA),
-        ('late-success', ('events', 4, 'kind'), 'succeeded'),
+        # Keep C's success intact. Only the preceding running -> uncertain differs.
+        ('late-success', ('events', 6, 'kind'), 'uncertain'),
+        ('duplicate-attempt', ('events', 5, 'attempt'), B),
+        ('wrong-state-pk', ('projections', 'state', 'pk'), 42),
+        ('wrong-observed-plan', ('observations', 1, 'plan'), OTHER),
+        ('wrong-observed-site', ('observations', 1, 'site'), 8),
+        ('wrong-observed-used', ('observations', 1, 'used'), 29),
+        ('wrong-receipt-used', ('projections', 'receipt', 'used'), 29),
         ('wrong-head', ('head', 'event'), uid(1007)),
         ('wrong-revision', ('head', 'revision'), 7),
         ('wrong-active', ('head', 'active'), B),
@@ -322,6 +341,12 @@ def broken_cases():
         ('duplicate-cable', ('observations', 1, 'cables', 0), 301),
     ]:
         yield label, changed(after_c(), path, value), UNKNOWN
+
+    # Keep both ends and the total. Only the observation swaps hosts 6 and 7.
+    swapped = after_c()
+    pairs = swapped['observations'][1]['pairs']
+    pairs[5][1], pairs[6][1] = pairs[6][1], pairs[5][1]
+    yield 'swapped-observed-pairs', swapped, UNKNOWN
 
     base = after_c()
     events = base['events']
@@ -363,6 +388,19 @@ def encoded(value):
     return json.dumps(value, sort_keys=True, allow_nan=False)
 
 
+@contextmanager
+def observe_calls():
+    """Bounded to these hooks. SimpleTestCase also disallows ORM queries.
+
+    Observe callback registration at the connection so a pre-imported
+    transaction.on_commit is covered. No claim about arbitrary I/O.
+    """
+    with patch.object(rack_transaction, '_cleanup') as cleanup, \
+            patch.object(DeviceGenerationJob, 'enqueue') as enqueue, \
+            patch.object(connections['default'], 'on_commit') as callback:
+        yield cleanup, enqueue, callback
+
+
 class SequenceFixtures(SimpleTestCase):
     """These checks run without the reader and cannot demonstrate its behavior."""
 
@@ -383,6 +421,8 @@ class SequenceFixtures(SimpleTestCase):
                 if receipt is not a:
                     self.assertTrue(set(a[key]).isdisjoint(receipt[key]))
             pairs = receipt['design']['pairs']
+            self.assertEqual(encoded(pairs), encoded(sample['pairs']))
+            self.assertEqual(receipt['used'], sample['used'])
             self.assertEqual(len({port for pair in pairs for port in pair}), 40 if pooled else 44)
             self.assertIn(['h-06/mgmt-p0', 'l-02/E1/2' if pooled else 'l-02/E1/3'], pairs)
             self.assertIn(['h-07/mgmt-p0', 'l-02/E1/3' if pooled else 'l-03/E1/1'], pairs)
@@ -402,6 +442,31 @@ class SequenceFixtures(SimpleTestCase):
         sample['events'][-1]['result']['generation'] = GA
         self.assertEqual(sample['head']['generation'], GC)
         self.assertEqual(after_c()['events'][-1]['result']['generation'], GC)
+
+    def test_observer_detects_direct_hooks_and_imported_callback(self):
+        with observe_calls() as (cleanup, enqueue, callback):
+            on_commit(lambda: None)
+            DeviceGenerationJob.enqueue()
+            rack_transaction._cleanup(None)
+        for hook in (cleanup, enqueue, callback):
+            hook.assert_called_once()
+
+    def test_late_success_and_pair_swap_keep_the_positive_witness(self):
+        cases = {name: case for name, case, _ in broken_cases()}
+        events = cases['late-success']['events']
+        good = after_c()
+        self.assertEqual(events[-1]['kind'], 'success')
+        self.assertEqual(events[-2]['kind'], 'uncertain')
+        self.assertEqual(good['events'][-2]['kind'], 'running')
+        events[-2]['kind'] = 'running'
+        self.assertEqual(cases['late-success'], good)
+
+        swapped = cases['swapped-observed-pairs']
+        recorded = swapped['events'][-1]['result']['design']['pairs']
+        self.assertEqual(recorded, good['observations'][1]['pairs'])
+        observed = swapped['observations'][1]['pairs']
+        self.assertNotEqual(recorded, observed)
+        self.assertCountEqual([p for pair in recorded for p in pair], [p for pair in observed for p in pair])
 
     def test_mutations_retain_independent_comparators(self):
         base = after_c()
@@ -433,7 +498,7 @@ class SequenceFixtures(SimpleTestCase):
         self.assertEqual(by_name['choice-survives-retired']['decision'], uid(302))
         self.assertEqual({by_name[name]['disposition'] for name in ('fresh-repeat', 'stale-base', 'conflict-actor')},
                          {'fresh', 'stale', 'conflict'})
-        self.assertEqual(len(cases), 98)
+        self.assertEqual(len(cases), 107)
         fingerprints = {encoded(case) for _, case, _ in cases}
         self.assertEqual(len(fingerprints), len(cases), 'duplicate scenario inputs')
         print(f'#827 sequence fixtures: {len(cases)} distinct vectors', flush=True)
@@ -469,13 +534,11 @@ class SequenceContract(SimpleTestCase):
             self.fail('Missing private sequence evaluator. Zero sequence comparisons executed.')
 
         cases = list(vectors())
-        self.assertEqual(len(cases), 98)
+        self.assertEqual(len(cases), 107)
         for name, case, expected in cases:
             with self.subTest(case=name):
                 before = encoded(case)
-                with patch('netbox_hedgehog.services.rack_transaction._cleanup') as cleanup, \
-                        patch('netbox_hedgehog.jobs.device_generation.DeviceGenerationJob.enqueue') as enqueue, \
-                        patch('django.db.transaction.on_commit') as callback:
+                with observe_calls() as (cleanup, enqueue, callback):
                     observed = reader.evaluate(**case)
                 cleanup.assert_not_called()
                 enqueue.assert_not_called()
