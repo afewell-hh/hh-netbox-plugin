@@ -163,7 +163,7 @@ class ManifestTests(ScenarioInputs, TestCase):
                 # Even when the caller's digest agrees with malformed data.
                 compare('unverified', inventory_digest=_digest(changed))
 
-        cases = ['swap', 'bad mount', 'missing spare', 'boolean', 'duplicate']
+        cases = ['swap', 'bad mount', 'missing spare', 'boolean', 'duplicate', 'wrong spare type']
         if local:
             cases.append('wrong pairs')
         for case in cases:
@@ -179,6 +179,8 @@ class ManifestTests(ScenarioInputs, TestCase):
                     wrong['mounts'][0][1] = 'rack-01'
                 elif case == 'missing spare':
                     wrong['free'].pop()
+                elif case == 'wrong spare type':
+                    wrong['ports']['a-01/E1/8'][0] = '1000base-t'
                 elif case == 'boolean':
                     wrong['version'] = True
                 else:
@@ -192,12 +194,14 @@ class ManifestTests(ScenarioInputs, TestCase):
         # A replacement baseline cannot excuse a wrong installed port.
         for case, fields in [('medium', {'type': '1000base-t'}), ('disabled', {'enabled': False}),
                              ('lane', {'custom_field_data': {'hedgehog_breakout_index': 0}}),
-                             ('manual speed', {'speed': 1000}), ('wrong NIC', None)]:
+                             ('manual speed', {'speed': 1000}), ('wrong NIC', None), ('swap cards', None)]:
             with self.subTest(reobserved=case), _isolated_edit():
                 if fields is None:
                     port = Interface.objects.get(device__name='h-01', name='mgmt-p0')
                     data = Interface.objects.get(device_id=port.device_id, name='data-p0')
                     self.assertNotEqual(port.module_id, data.module_id)
+                    if case == 'swap cards':
+                        self.assertEqual(Interface.objects.filter(pk=data.pk).update(module_id=port.module_id), 1)
                     fields = {'module_id': data.module_id}
                 else:
                     port = Interface.objects.get(device__name='a-01', name='E1/8')
@@ -222,6 +226,8 @@ class ManifestTests(ScenarioInputs, TestCase):
         saved.refresh_from_db()
         self.assertEqual(saved.rack_generation_id, reference['generation_id'])
         compare('consistent', physical=True)
+        for value in (float('nan'), tuple(expected['links']), {0: None, 'a': 1}):
+            compare('unverified', physical=False, layout={**expected, 'links': value})
         self.assertIn('rack-local evidence', pooled_blocker(self.plan))
         self.assertIsNone(self.plan.last_generated_at)
         self.assertEqual(saved.sync_display_state(), 'snapshot_incomplete')
