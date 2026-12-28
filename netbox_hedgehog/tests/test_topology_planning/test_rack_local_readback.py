@@ -10,6 +10,7 @@ from django.test import TestCase
 
 from netbox_hedgehog.models.topology_planning import GenerationState, RackAcceptance
 from netbox_hedgehog.services import _rack_design, _rack_manifest
+from netbox_hedgehog.services.rack_calculation import Refused
 from netbox_hedgehog.services.rack_policy import UNVERIFIED, pooled_blocker
 from netbox_hedgehog.services.rack_transaction import proof
 
@@ -17,7 +18,7 @@ from . import test_rack_local_manifest as manifest
 from .test_rack_local_boundaries import _observe_writes
 from .test_rack_local_physical import _write
 from .test_rack_local_storage import _attempt, _decision
-from .test_rack_local_transaction import ScenarioInputs, _isolated_edit, _observe_effects
+from .test_rack_local_transaction import ScenarioInputs, _intrusion, _isolated_edit, _observe_effects
 from .test_rack_local_transaction_inventory import assert_physical
 
 
@@ -206,7 +207,12 @@ class ReadbackTests(ScenarioInputs, TestCase):
             self._choose(self.plan, '')
             self.check('design_changed')
             self.assertEqual(pooled_blocker(self.plan), UNVERIFIED)
-            for bad in (dict(generation_id=uuid4()), dict(connection_id=self.management.pk + 1)):
+            with _isolated_edit():
+                self.server.connections.get(pk=self.management.pk).delete()
+                self.assertFalse(self.server.connections.filter(pk=self.management.pk).exists())
+                self.check('design_changed')
+            frontend = self.server.connections.get(connection_id='frontend')
+            for bad in (dict(generation_id=uuid4()), dict(connection_id=frontend.pk)):
                 with self.subTest(bad=bad), _isolated_edit():
                     _decision(self.plan, **{**dict(generation_id=self.witness.generation_id,
                                                  connection_id=self.management.pk), **bad})
@@ -214,11 +220,70 @@ class ReadbackTests(ScenarioInputs, TestCase):
             _decision(self.plan, generation_id=self.witness.generation_id, connection_id=self.management.pk,
                       actor_id=self.editor.pk)
             self.check('design_changed')
+            with _isolated_edit():
+                self.server.connections.get(pk=self.management.pk).delete()
+                self.assertFalse(self.server.connections.filter(pk=self.management.pk).exists())
+                self.check('unknown')
+            with _isolated_edit():
+                self.assertEqual(Rack.objects.filter(name='rack-02').update(u_height=41), 1)
+                self.check('inventory_changed')
             self.choose_local()
             self.check('unknown')
             self.assertEqual(_rack_manifest.observe(self.plan.pk), self.inventory)
             self.assertEqual(RackAcceptance.objects.get(plan=self.plan).pk, self.witness.generation_id)
             self.assertEqual(pooled_blocker(self.plan), UNVERIFIED)
+
+    def test_incomplete_ownership_is_unknown(self):
+        with self.installed():
+            self.history()
+            for case in ('missing tag', 'crossing', 'side'):
+                with self.subTest(case=case), _isolated_edit():
+                    _intrusion(self, case)
+                    with self.assertRaises(Refused) as caught:
+                        _rack_manifest.observe(self.plan.pk)
+                    self.assertEqual([e['code'] for e in caught.exception.errors], ['rack_local_ownership'])
+                    self.check('unknown')
+            self.check('consistent')
+
+    def test_coherent_clone_and_malformed_witness_never_establish_agreement(self):
+        with self.installed():
+            # All first-result joins succeed, but the snapshot still names the original plan.
+            with _isolated_edit():
+                GenerationState.objects.filter(pk=self.state.pk).update(plan=self.other)
+                self.state.refresh_from_db()
+                ref = dict(self.identities, mode='local', snapshot_digest=self.witness.snapshot_digest,
+                           layout=self.snapshot)
+                self.seed(ref, self.site, self.state, (15, 30, 22), self.inventory,
+                          attempt={'plan': self.other}, receipt={'plan': self.other})
+                bound = _rack_manifest._first_result(
+                    **{**self.identities, 'plan_id': self.other.pk}, mode='local',
+                    state_id=self.state.pk, accepted_at=self.state.generated_at,
+                )
+                self.assertIsNotNone(bound)
+                self.check('unknown', plan_id=self.other.pk)
+            self.state.refresh_from_db()
+            for key in ('layout', 'ports', 'slots', 'placements', 'profiles', 'servers', 'connections'):
+                with self.subTest(key=key), _isolated_edit():
+                    broken = deepcopy(self.snapshot)
+                    local = broken['rack_local_v1']
+                    if key == 'layout':
+                        local['layout'].pop('free')
+                    elif key == 'ports':
+                        local['layout']['ports']['h-01/mgmt-p0'] = []
+                    elif key == 'slots':
+                        local['layout']['free'] = [[]]
+                    elif key == 'placements':
+                        local['placements'][0] = None
+                    elif key == 'servers':
+                        local['inputs']['servers'] *= 2
+                    else:
+                        local['inputs'][key] = [{}]
+                    digest = manifest._digest(broken)
+                    GenerationState.objects.filter(pk=self.state.pk).update(snapshot=broken)
+                    self.history(design=broken, receipt={'snapshot_digest': digest})
+                    # Deliberately violate the witness prerequisite. Refuse
+                    # unusable structures even if the supplied hash matches.
+                    self.check('unknown', snapshot_digest=digest)
 
     def test_p1_history_and_current_catalog_edits(self):
         with self.installed(index=1):
