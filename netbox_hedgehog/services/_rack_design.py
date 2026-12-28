@@ -81,8 +81,8 @@ def _inputs(plan):
         profiles=_rows(profiles, 'device_type_id hedgehog_profile_name supported_breakouts hedgehog_roles '
                        'native_speed mclag_capable uplink_ports'),
         devices=types, modules=_rows(modules, 'model manufacturer_id'),
-        templates=sorted(_rows(ports, 'device_type_id module_type_id name label type enabled mgmt_only '
-                               'bridge_id poe_mode poe_type rf_role'), key=_order),
+        templates=_rows(ports, 'device_type_id module_type_id name label type enabled mgmt_only '
+                         'bridge_id poe_mode poe_type rf_role'),
         other_templates=unsupported, cages=[m.pk for m in modules.order_by('pk') if has_layout(m)],
         mesh=_rows(PlanMeshLink.objects.filter(plan=plan), 'plan_id'),
         domains=_rows(plan.mclag_domains.all(), 'plan_id'),
@@ -111,6 +111,13 @@ def _supported(data):
             for _, field, spec, _ in Formatter().parse(template['pattern']):
                 if field is not None and (not field.isidentifier() or '{' in spec):
                     return False
+    # Keep the complete PK-ordered evidence if a non-decimal digit
+    # passes isdigit() but cannot be converted by the NIC resolver.
+    try:
+        ordered = sorted(data['templates'], key=_order)
+    except ValueError:
+        return False
+    data['templates'] = ordered
     hosts = {row['server_device_type_id'] for row in data['servers']}
     seen = set()
     for port in data['templates']:
@@ -207,7 +214,11 @@ def project(plan_id):
 
 
 def matches(plan_id, saved):
-    """Only a fresh local projection supplies the schema, identity and order."""
+    """Compare only a saved V1 design snapshot with the fresh local design.
+
+    Both sides retain source and destination order. Never pass a projection
+    reconstructed from cable sides. Physical peers use _matches_layout.
+    """
     if not _native_json(saved):
         return False
     current = project(plan_id)
