@@ -5,7 +5,7 @@ from dataclasses import replace
 from importlib import import_module
 from uuid import uuid4
 
-from dcim.models import Interface, InterfaceTemplate, Rack, Site
+from dcim.models import DeviceRole, Interface, InterfaceTemplate, Rack, Site
 from django.test import TestCase
 
 from netbox_hedgehog.models.topology_planning import GenerationState, RackAcceptance
@@ -104,6 +104,14 @@ class ReadbackTests(ScenarioInputs, TestCase):
                 self.history(receipt={'state': other})
                 self.check('unknown')
                 self.check('unknown', plan_id=self.other.pk, state_id=other.pk)
+            with _isolated_edit():
+                # The protected FK prevents deleting a referenced state.
+                # Give the other plan the only state, leaving none for ours.
+                self.history()
+                GenerationState.objects.filter(pk=self.state.pk).update(plan=self.other)
+                self.assertFalse(GenerationState.objects.filter(plan=self.plan).exists())
+                self.check('unknown')
+                self.check('unknown', plan_id=self.other.pk)
             for changes in [
                 dict(attempt={'plan': self.other}), dict(attempt={'actor_id': self.editor.pk}),
                 dict(attempt={'status': 'failed'}), dict(attempt={'request_id': uuid4()}),
@@ -164,6 +172,12 @@ class ReadbackTests(ScenarioInputs, TestCase):
                     with self.subTest(fields=fields), _isolated_edit():
                         self.assertEqual(model.objects.filter(**key).update(**fields), 1)
                         self.check('inventory_changed')
+                with _isolated_edit():
+                    # The manifest captures role_id. The role slug can change
+                    # without touching any device row or its fingerprint.
+                    self.assertEqual(DeviceRole.objects.filter(slug='leaf').update(slug='former-leaf'), 1)
+                    self.assertEqual(_rack_manifest.observe(self.plan.pk), self.inventory)
+                    self.check('inventory_changed')
                 _write(self.server, quantity=6)
                 self.check('design_changed')
                 cell = self.plan.locality_ranges.filter(port_count=3).first()
@@ -214,7 +228,9 @@ class ReadbackTests(ScenarioInputs, TestCase):
             self.check('design_changed')
             _write(self.management, port_index=1)
             self.check('consistent')
-            _write(self.server.server_device_type, u_height=14)
-            self.assertEqual(_rack_design.project(self.plan.pk)['kind'], 'invalid')
+            _write(self.management.target_zone, port_spec='1,2')
+            invalid = _rack_design.project(self.plan.pk)
+            self.assertEqual(invalid['kind'], 'invalid')
+            self.assertEqual(invalid['errors'], ['rack_local_capacity'] * 2)
             self.check('design_changed')
             self.assertEqual(_rack_manifest.observe(self.plan.pk), self.inventory)
