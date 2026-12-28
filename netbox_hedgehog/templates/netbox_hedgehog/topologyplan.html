@@ -28,6 +28,22 @@
                                 <span class="badge badge-secondary">Sync unknown</span>
                                 <br><small class="text-muted">The last successful generation cannot be verified.
                                     Preserve the inventory for review. Automatic recovery is unavailable.</small>
+                            {% elif rack_pending %}
+                                <span class="badge badge-warning">Rack-local draft</span>
+                                <br><small class="text-muted">This draft has not been generated.</small>
+                                {% if generation_busy %}
+                                    <br><small class="text-muted">A generation is queued or in progress.</small>
+                                {% elif sync_display_state == 'snapshot_incomplete' %}
+                                    <br><small class="text-muted">Sync unknown. The previous snapshot is incomplete.</small>
+                                {% elif object.generation_state and object.generation_state.status == 'generated' %}
+                                    <br><small class="text-muted">
+                                        Previous pooled generation included {{ object.generation_state.device_count }} devices,
+                                        {{ object.generation_state.interface_count }} interfaces,
+                                        {{ object.generation_state.cable_count }} cables.
+                                    </small>
+                                {% elif object.generation_state and object.generation_state.status == 'failed' %}
+                                    <br><small class="text-muted">The previous generation attempt failed.</small>
+                                {% endif %}
                             {% elif object.generation_state and object.generation_state.status == 'queued' or object.generation_state and object.generation_state.status == 'in_progress' %}
                                 {% if object.generation_state.job %}
                                     {# Job running - QUEUED or IN_PROGRESS with valid job #}

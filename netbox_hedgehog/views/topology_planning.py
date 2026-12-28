@@ -304,6 +304,9 @@ class TopologyPlanView(generic.ObjectView):
                 plan=instance,
                 server_class__plan=instance,
                 zone__switch_class__plan=instance,
+                # Match #607's plan annotation too. It cannot establish ownership for writes.
+                rack__custom_field_data__hedgehog_plan_id=str(instance.pk),
+                switch__custom_field_data__hedgehog_plan_id=str(instance.pk),
                 rack__in=Rack.objects.restrict(request.user, 'view'),
                 switch__in=Device.objects.restrict(request.user, 'view'),
             ).select_related('server_class', 'rack', 'switch', 'zone')
