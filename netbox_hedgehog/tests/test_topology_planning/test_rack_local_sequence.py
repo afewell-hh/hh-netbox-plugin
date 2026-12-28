@@ -439,11 +439,54 @@ def transition_cases():
         yield name, changed(queued if name == 'wrong-job-type' else after_c(), path, value), UNKNOWN
 
 
-VECTOR_COUNT = 140
+def sample_cases():
+    # A retained Job record is not an active worker. Its old delivery is stale.
+    for events, status in [(B_FAILED, 'failed'), (B_RETIRED, 'retired')]:
+        case = after_b(events, 5, status, job=JOB_B)
+        yield 'retained-job-' + status, deliver(case), dict(FAILED, status=status, disposition='stale')
+    yield 'uncertain-delivery', deliver(after_b(B_UNCERTAIN, 4, 'uncertain', active=B, job=JOB_B)), (
+        answer(GA, B, 'uncertain', active=B, hold=True, next_step='reconcile', disposition='unresolved'))
+
+    # Only the first transition out of local via the open decision is modelled.
+    initial = request(416, 0, None, design=POOLED_DESIGN)
+    yield 'pooled-first', history(
+        1, None, [admit(1, B, initial, JOB_B)], [attempt_row(B, initial, JOB_B, 'queued')],
+        [], active=B, job=JOB_B, policy='', placement=False), UNKNOWN
+    previous = after_d('succeeded')
+    repeat = request(417, 8, GD, design=POOLED_DESIGN)
+    yield 'pooled-again', history(
+        9, RESULT_D, previous['events'] + [admit(9, B, repeat, JOB_B)],
+        previous['projections']['attempts'] + [attempt_row(B, repeat, JOB_B, 'queued')], [OBS_A, OBS_D],
+        active=B, job=JOB_B, decisions=previous['projections']['decisions'], policy='', placement=False), UNKNOWN
+
+    # Supply matching but out-of-shape R2 samples. A consistency check alone
+    # cannot reject these. For a missing cable, shorten all pair lists as well.
+    for mode, original in [('local', after_c()), ('pooled', after_d('succeeded'))]:
+        for key in ('racks', 'devices', 'used', 'cables'):
+            case = deepcopy(original)
+            result = case['events'][-1]['result']
+            receipt = case['projections']['receipt']
+            observation = case['observations'][-1]
+            for sample in (result, receipt, observation):
+                if key == 'used':
+                    sample[key] -= 1
+                elif key == 'racks' and mode == 'pooled':
+                    sample[key].append(400)
+                else:
+                    sample[key].pop()
+            if key == 'cables':
+                for record in (result, receipt, case['events'][-3]['payload'],
+                               case['projections']['attempts'][-1]['payload']):
+                    record['design']['pairs'].pop()
+                observation['pairs'].pop()
+            yield mode + '-wrong-' + key, case, UNKNOWN
+
+
+VECTOR_COUNT = 153
 
 
 def vectors():
-    for group in (lifecycle_cases, request_cases, decision_cases, broken_cases, transition_cases):
+    for group in (lifecycle_cases, request_cases, decision_cases, broken_cases, transition_cases, sample_cases):
         for name, case, expected in group():
             yield name, deepcopy(case), deepcopy(expected)
 

@@ -158,6 +158,7 @@ class _History:
         _payload(payload, self.plan)
         _require(self.active is None and key not in self.attempts and payload['request'] not in self.requests)
         _require(self._current_base(payload))
+        # Only the first local-to-pooled transition via opt-out is modelled.
         _require((payload['design']['mode'] == 'pooled') == (self.choice is not None))
         if self.receipt:
             _require(_same(payload['destination'], self.receipt['site']))
@@ -217,7 +218,11 @@ class _History:
                 _require(_id(pk) not in previous)
                 previous.add(pk)
             observed[name] = ids
-        _require(bool(result['racks']) == (result['design']['mode'] == 'local'))
+        # These are the two version-one R2 samples, not a sizing algorithm.
+        # Agreement between sources alone cannot establish sample completeness.
+        counts = (len(result['racks']), len(result['devices']), result['used'], len(result['cables']))
+        expected = (3, 15, 30, 22) if result['design']['mode'] == 'local' else (0, 14, 26, 20)
+        _require(counts == expected)
         self.observations.append(observed)
         self.generations.add(generation)
         self.receipt, self.generation = result, generation
@@ -291,6 +296,8 @@ class _History:
                        and _same(draft['scope'], design['scope']))
             evidence = 'consistent' if matches else 'design_changed'
 
+        # A terminal Job row can outlive its owner. Only active work needs
+        # a matching live Job, and its presence alone cannot resolve uncertainty.
         if self.active:
             unresolved = status == 'uncertain' or not _same(live_job, latest['job'])
             step = 'reconcile' if unresolved else 'busy'
