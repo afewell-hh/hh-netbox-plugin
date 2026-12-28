@@ -177,12 +177,30 @@ class RackDesignTests(ScenarioInputs, TestCase):
                 self.assertEqual(result['errors'], ['rack_local_capacity'] * failures)
                 self.assertEqual(result['inputs']['servers'][0]['quantity'], hosts)
 
+    def test_invalid_template_retains_its_identity(self):
+        good = self.current()
+        module = self.management.nic.module_type
+        for name in ('²', 'p00'):
+            with self.subTest(name=name), _isolated_edit():
+                port = InterfaceTemplate.objects.create(module_type=module, name=name, type='1000base-t')
+                invalid = self.reader.project(self.plan.pk)
+                self.assertEqual(invalid['kind'], 'invalid')
+                self.assertIn('templates', invalid['inputs'])
+                self.assertIn((port.pk, name), [(t['id'], t['name']) for t in invalid['inputs']['templates']])
+                self.assertEqual(invalid['errors'], ['rack_local_unsupported'])
+                self.assertFalse(self.reader.matches(self.plan.pk, good))
+
     def test_invalid_and_geometry(self):
         good = self.current()
-        for case in self.inputs['individual_changes_after_valid_opt_in']:
+        codes = dict(wrong_access_medium='port', missing_access_template='port', wrong_nic_medium='port',
+                     short_spine='spine', duplicate_rack='conflict', duplicate_leaf='conflict',
+                     equal_override='conflict', membership_only='unsupported')
+        self.assertEqual(set(codes), set(self.inputs['individual_changes_after_valid_opt_in']))
+        for case, code in codes.items():
             with self.subTest(case=case), _isolated_edit():
                 self._change(self.plan, case)
                 self.invalid(good)
+                self.assertEqual(set(self.reader.project(self.plan.pk)['errors']), {'rack_local_' + code})
         spine = physical._switch(self.plan, 'm').device_type_extension
         spare = InterfaceTemplate.objects.get(device_type=spine.device_type, name='E1/4')
         for obj, fields in [
@@ -213,5 +231,17 @@ class RackDesignTests(ScenarioInputs, TestCase):
                 self.assertEqual(layout['links'][0], [f'h-01/mgmt-p{index}', 'l-01/E1/1'])
                 scope.replace(scope.admit())
                 assert_physical(self, self.plan, local=True, index=index, outside=self.outside)
-                self.assertTrue(_matches_layout(inventory_rows(self.plan), layout, Site.objects.get(slug='hedgehog').pk))
+                site_id = Site.objects.get(slug='hedgehog').pk
+                rows = inventory_rows(self.plan)
+                self.assertTrue(_matches_layout(rows, layout, site_id))
+                # The stored design is directional. Physical peer membership
+                # is symmetric even with every pair and cable order reversed.
+                flipped = deepcopy(predicted)
+                physical_layout = flipped['rack_local_v1']['layout']
+                physical_layout['links'] = [pair[::-1] for pair in reversed(layout['links'])]
+                self.assertTrue(_matches_layout(rows, physical_layout, site_id))
+                self.assertFalse(self.reader.matches(self.plan.pk, flipped))
+                a, b = physical_layout['links'][:2]
+                a[0], b[0] = b[0], a[0]
+                self.assertFalse(_matches_layout(rows, physical_layout, site_id))
                 self.assertEqual(self.current(), predicted)
