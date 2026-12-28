@@ -246,6 +246,7 @@ def _first_result(*, plan_id, site_id, actor_id, mode, state_id, accepted_at, ge
         and owner.job_pk is None and owner.queue_id is None
         and state.status == 'generated' and state.job_id is None and state.mismatch_report is None
         and receipt.site_id == site_id and receipt.site_slug == slug
+        and _native_json(owner.destination) and _native_json(owner.ownership)
         and _encoded(owner.destination) == _encoded({'id': site_id, 'slug': slug})
         and _encoded(owner.ownership) == _encoded({'empty': True})
         and Site.objects.filter(pk=site_id, slug=slug).exists()

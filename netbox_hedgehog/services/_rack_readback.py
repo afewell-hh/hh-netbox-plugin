@@ -37,6 +37,80 @@ class Witness:
     inventory_digest: str
 
 
+def _indexed(rows, key):
+    if type(rows) is not list or not rows:
+        raise ValueError
+    result = {}
+    for row in rows:
+        if type(row) is not dict:
+            raise ValueError
+        value = row[key]
+        if key == 'id':
+            if type(value) is not int or value <= 0:
+                raise ValueError
+        elif type(value) is not str or not value:
+            raise ValueError
+        if value in result:
+            raise ValueError
+        result[value] = row
+    return result
+
+
+def _usable(local):
+    """Validate what this reader consumes, even for an unusable witness.
+
+    A digest retained from a supported projection is still required. These
+    checks do not reconstruct or certify arbitrary historical designs.
+    """
+    try:
+        inputs, layout = local['inputs'], local['layout']
+        if (type(inputs['plan_id']) is not int or inputs['plan_id'] != local['plan_id']
+                or inputs['rack_height'] != 42 or type(layout['version']) is not int or layout['version'] != 1
+                or layout.keys() != {'version', 'mounts', 'links', 'free', 'ports'}):
+            return False
+        servers = _indexed(inputs['servers'], 'server_class_id')
+        if len(servers) != 1:
+            return False
+        profiles = _indexed(inputs['profiles'], 'id')
+        models = {}
+        for key, switch in _indexed(inputs['switches'], 'switch_class_id').items():
+            profile = switch['device_type_extension_id']
+            if type(profile) is not int:
+                return False
+            models[key] = profiles[profile]['device_type_id']
+        connections = _indexed(inputs['connections'], 'id')
+        if (any(c['rack_policy'] not in ('', 'one-local') for c in connections.values())
+                or sum(c['rack_policy'] == 'one-local' for c in connections.values()) != 1):
+            return False
+        placements = _indexed(local['placements'], 'name')
+        mounts = []
+        for name, p in placements.items():
+            key = p['class_id']
+            model = servers[key]['server_device_type_id'] if p['category'] == 'server' else models[key]
+            if type(model) is not int or model <= 0:
+                return False
+            if p['category'] not in ('server', 'leaf', 'spine'):
+                return False
+            mounts.append([name, p['rack'], p['position'], p['face']])
+        if _encoded(mounts) != _encoded(layout['mounts']):
+            return False
+        ports = layout['ports']
+        if type(ports) is not dict or any(type(p) is not list or len(p) != 3 for p in ports.values()):
+            return False
+        available = set(ports)
+        links = []
+        if type(local['links']) is not list:
+            return False
+        for source, target in local['links']:
+            pair = [end['name'] + '/' + end['interface'] for end in (source, target)]
+            for key in pair:
+                available.remove(key)
+            links.append(pair)
+        return bool(links) and links == layout['links'] and sorted(available) == layout['free']
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def _saved_design(ref, receipt, state, owner):
     """Require exact witnessed bytes, including ordinary sections and order."""
     snapshot = state.snapshot
@@ -51,7 +125,7 @@ def _saved_design(ref, receipt, state, owner):
             or type(local.get('plan_id')) is not int or local['plan_id'] != ref.plan_id
             or type(local.get('inputs')) is not dict or type(local.get('layout')) is not dict):
         return None
-    return local
+    return local if _usable(local) else None
 
 
 def _decision(plan, receipt, owner, local):
@@ -105,7 +179,11 @@ def _inventory_matches(plan, receipt, local):
 
 @transaction.atomic
 def readback(ref):
-    """Check identity before inventory, then compare the live draft last."""
+    """Check identity before inventory, then compare the live draft last.
+
+    A refused footprint cannot be observed completely and stays unknown.
+    Only a completed comparison can establish inventory drift.
+    """
     if (type(ref) is not Witness or type(ref.snapshot_digest) is not str or type(ref.inventory_digest) is not str):
         return 'unknown'
     try:
