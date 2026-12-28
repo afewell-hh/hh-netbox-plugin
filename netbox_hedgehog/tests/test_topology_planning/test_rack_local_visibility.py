@@ -18,7 +18,7 @@ from netbox_hedgehog.services.device_generator import DeviceGenerator
 
 from . import test_managed_fabric_export as native
 from . import test_rack_local_recovery as recovery
-from .test_rack_local_boundaries import _nodes, _observe_writes
+from .test_rack_local_boundaries import _cells, _nodes, _observe_writes, _text
 from .test_rack_local_lifecycle import _rows, _url
 from .test_rack_local_storage import _attempt
 from .test_rack_local_transaction import _observe_effects
@@ -75,23 +75,40 @@ class PlanVisibilityTests(TestCase):
 
     def _locality(self):
         # The ordinary plan BOM has its own plan-view permission contract.
-        html = self._page().content.decode().split('>Rack Locality<', 1)[1]
-        return html.split('</div>', 1)[0]
+        root = parse_html(self._page().content.decode())
+        card, = [div for div in _nodes(root, 'div') if 'card' in dict(div.attributes).get('class', '').split()
+                 and any(_text(h) == 'Rack Locality' for h in _nodes(div, 'h5'))]
+        return _cells(card)
 
     def test_locality_requires_each_live_object_grant(self):
-        with _read_only(self):
-            visible = self._locality()
-            self.assertIn(self.cell.rack.name, visible)
-            self.assertIn(self.cell.switch.name, visible)
-            self.assertEqual(visible.count('<tbody>'), 1)
-            self.assertEqual(visible.split('<tbody>')[1].count('<tr>'), 1)
         for model, grant in self.grants.items():
             with self.subTest(revoke=model.__name__):
-                grant.users.remove(self.user)
                 with _read_only(self):
-                    hidden = self._locality()
-                grant.users.add(self.user)
-                self.assertNotIn('<tbody>', hidden)
+                    header, row = self._locality()
+                    self.assertEqual((header[0], header[2]), ('Rack', 'Switch'))
+                    self.assertEqual((row[0], row[2]), (self.cell.rack.name, self.cell.switch.name))
+                grant.users.remove(self.user)
+                try:
+                    with _read_only(self):
+                        self.assertEqual(self._locality(), [])
+                finally:
+                    grant.users.add(self.user)
+
+    def test_visible_foreign_endpoints_do_not_belong_to_this_plan(self):
+        foreign = self.other.locality_ranges.first()
+        for field in ('rack', 'switch'):
+            obj = getattr(foreign, field)
+            self.assertEqual(obj.custom_field_data['hedgehog_plan_id'], str(self.other.pk))
+            _grant(self.user, type(obj), obj.pk, 'view')
+            with self.subTest(endpoint=field):
+                self.assertTrue(type(obj).objects.restrict(get_user_model().objects.get(pk=self.user.pk), 'view')
+                                .filter(pk=obj.pk).exists())
+                self.assertEqual(PlanLocalityRange.objects.filter(pk=self.cell.pk).update(**{field: obj}), 1)
+                try:
+                    with _read_only(self):
+                        self.assertEqual(self._locality(), [])
+                finally:
+                    PlanLocalityRange.objects.filter(pk=self.cell.pk).update(**{field: getattr(self.cell, field)})
 
     def test_foreign_zone_cannot_supply_a_label_to_a_visible_range(self):
         zone = self.other.locality_ranges.first().zone
@@ -109,13 +126,44 @@ class PlanVisibilityTests(TestCase):
             self.assertContains(page, f'#{other.pk}')
             _absent(self, page, 'other-connection-canary', other.get_absolute_url())
 
+        _attempt(self.plan)
+        with _read_only(self):
+            held = self._page()
+            self.assertFalse(held.context['show_failure_report'])
+            _absent(self, held, 'other-connection-canary', other.get_absolute_url())
+
+    def _draft(self):
+        rows = self.plan.server_classes.get().connections.filter(connection_id='management')
+        self.assertEqual(rows.update(rack_policy=recovery.LOCAL), 1)
+
+    def test_draft_does_not_link_a_previous_job_or_suggest_retry(self):
+        self._draft()
+        job = Job.objects.create(object_type=ContentType.objects.get_for_model(self.plan),
+                                 object_id=self.plan.pk, name='previous-job', job_id=uuid4(), user=self.user)
+        for status, owner in (('failed', job), ('queued', job), ('in_progress', job), ('queued', None)):
+            self.states.update(status=status, job=owner, mismatch_report={'bay_errors': [{'hint': 'old-hint'}]})
+            with self.subTest(status=status, owner=owner is not None), _read_only(self):
+                page = self._page()
+                self.assertContains(page, 'Rack-local draft')
+                _absent(self, page, job.get_absolute_url(), 'old-hint', 'to start a new job', 'data-existing-devices')
+
     def test_draft_hides_prior_placement_without_implying_an_empty_rack(self):
-        self.plan.server_classes.get().connections.filter(connection_id='management').update(
-            rack_policy=recovery.LOCAL)
+        self._draft()
         with _read_only(self):
             page = self._page()
             self.assertContains(page, 'one management switch per occupied rack')
+            self.assertContains(page, 'Previous pooled generation')
+            self.assertContains(page, '14 devices')
+            self.assertContains(page, '20 cables')
             _absent(self, page, self.cell.rack.name, self.cell.switch.name, 'No rack-locality ranges')
+
+    def test_draft_does_not_promote_an_incomplete_previous_snapshot(self):
+        self._draft()
+        self.states.update(snapshot={})
+        with _read_only(self):
+            page = self._page()
+            self.assertContains(page, 'Sync unknown')
+            _absent(self, page, 'Previous pooled generation', self.cell.rack.name)
 
     def test_saved_marker_alone_protects_job_and_diagnostics(self):
         job = Job.objects.create(object_type=ContentType.objects.get_for_model(self.plan),
@@ -141,6 +189,23 @@ class PlanVisibilityTests(TestCase):
             page = self._page()
             self.assertContains(page, 'Sync unknown')
             _absent(self, page, 'private-bay-canary', self.cell.rack.name, self.cell.switch.name)
+
+    def test_bom_needs_view_and_yaml_needs_change_independently(self):
+        change = _grant(self.user, TopologyPlan, self.plan.pk, 'change')
+        for lost in (self.view, change):
+            lost.users.remove(self.user)
+            try:
+                for action in recovery.HTTP:
+                    with self.subTest(revoked=lost.actions, action=action), _read_only(self):
+                        response = self.client.get(_url(self.plan, action))
+                        if lost == (change if action == 'export' else self.view):
+                            self.assertEqual(response.status_code, 403)
+                            _absent(self, response, self.cell.rack.name, self.cell.switch.name)
+                        else:
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn('attachment', response['Content-Disposition'])
+            finally:
+                lost.users.add(self.user)
 
     def test_downloads_recheck_plan_and_hold_on_each_request(self):
         change = _grant(self.user, TopologyPlan, self.plan.pk, 'change')
@@ -184,7 +249,7 @@ class NativeRequestTests(TestCase):
     refuse = native.NativeDownloadTest.refuse
 
     def _open(self):
-        _grant(self.user, TopologyPlan, self.plan.pk, 'view')
+        self.view = _grant(self.user, TopologyPlan, self.plan.pk, 'view')
         self.change = _grant(self.user, TopologyPlan, self.plan.pk, 'change')
         with _read_only(self):
             page = self.client.get(self.url)
@@ -204,6 +269,13 @@ class NativeRequestTests(TestCase):
             self.refuse('Reopen')
             self.data['generation'] = new
             self.assertEqual(self.download(), previous)
+
+    def test_change_alone_retains_native_access(self):
+        expected = self._open()
+        self.view.users.remove(self.user)
+        with _read_only(self):
+            self.assertEqual(self.client.get(self.url).status_code, 200)
+            self.assertEqual(self.download(), expected)
 
     def test_private_history_after_open_blocks_fresh_get_and_old_post(self):
         self._open()
