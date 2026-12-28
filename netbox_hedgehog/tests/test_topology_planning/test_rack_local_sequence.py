@@ -377,8 +377,73 @@ def broken_cases():
     yield 'foreign-clone', dict(clone(base), plan=PLAN, observations=base['observations']), UNKNOWN
 
 
+def transition_cases():
+    # Preserve all ownership and outcome facts. Only the edge into success
+    # changes. In the shortened queue case renumber the result and head too.
+    for prior in ('failed', 'retired'):
+        yield prior + '-to-success', changed(after_c(), ('events', 6, 'kind'), prior), UNKNOWN
+    early = after_c()
+    early['events'].pop(6)
+    early['events'][-1].update(revision=7, id=uid(1007), previous=uid(1006))
+    early['events'][-1]['result']['event'] = uid(1007)
+    early['head'].update(revision=7, event=uid(1007))
+    early['projections']['receipt']['event'] = uid(1007)
+    yield 'queued-to-success', early, UNKNOWN
+    resumed = B_RETIRED + [event(6, 'running', attempt=B)]
+    yield 'retired-to-running', after_b(resumed, 6, 'running', active=B, job=JOB_B), UNKNOWN
+    for status in ('queued', 'uncertain'):
+        events = A_EVENTS[:1] + [event(2, status, attempt=A)]
+        yield 'sync-' + status, history(2, None, events, [attempt_row(A, RA, None, status)], [],
+                                      active=A), UNKNOWN
+    failed = after_b(B_FAILED, 5, 'failed')
+    yield 'failed-delivery', deliver(failed), dict(FAILED, disposition='stale')
+    for status in ('failed', 'retired'):
+        events = B_QUEUE + [event(4, status, attempt=B)]
+        yield 'queued-to-' + status, after_b(events, 4, status), dict(FAILED, status=status)
+
+    queued = after_b(B_QUEUE, 3, 'queued', active=B, job=JOB_B)
+    for name, original in [('delivery', deliver(queued)), ('form', probe(
+            after_c(), 'form', plan=PLAN, state=STATE, generation=GC, event=uid(1008), revision=8))]:
+        for label, grant in [('number', 1), ('string', 'true'), ('null', None)]:
+            yield name + '-' + label, dict(original, authorized=grant), DENIED
+        missing = dict(original)
+        del missing['authorized']
+        yield name + '-omitted', missing, DENIED
+    yield 'foreign-payload', submit(after_c(), dict(RC, plan=OTHER)), DENIED
+    yield 'wrong-form-plan', probe(after_c(), 'form', plan=OTHER, state=STATE,
+                                   generation=GC, event=uid(1008), revision=8), DENIED
+    yield 'failed-form', probe(failed, 'form', plan=PLAN, state=STATE, generation=GA,
+                               event=uid(1002), revision=5), dict(FAILED, disposition='reload')
+    premature = second_blank()
+    premature['draft']['placement'] = True
+    yield 'premature-pooled', submit(premature, RD), answer(
+        GA, A, 'succeeded', decision=SECOND, closure='invalidated', evidence='design_changed',
+        hold=True, next_step='remove_placement', disposition='stale')
+    yield 'terminal-wrong-job', deliver(after_c(), attempt=C, job=JOB_B), dict(OK_C, disposition='stale')
+    yield 'duplicate-running', deliver(after_b(
+        B_QUEUE + [event(4, 'running', attempt=B)], 4, 'running', active=B, job=JOB_B)), answer(
+            GA, B, 'running', active=B, hold=True, next_step='busy', disposition='busy')
+    yield 'new-key-while-active', submit(queued, request(415, 3, GA)), answer(
+        GA, B, 'queued', active=B, hold=True, next_step='busy', disposition='busy')
+    for name, path, value in [
+        ('malformed-event', ('events', 1), None),
+        ('unknown-head-field', ('head', 'unrecognized'), True),
+        ('wrong-job-type', ('live_job', 'pk'), True),
+        ('reused-queue', ('events', 5, 'job', 'queue'), JOB_B['queue']),
+        ('bool-revision', ('events', 0, 'revision'), True),
+        ('extra-observation', ('observations',), [OBS_A, OBS_C, OBS_D]),
+        ('missing-link', ('events', 7, 'previous'), None),
+        ('mutated-acceptance', ('events', 7, 'result', 'used'), 29),
+        ('wrong-admitted-base', ('events', 5, 'payload', 'base'), GC),
+    ]:
+        yield name, changed(queued if name == 'wrong-job-type' else after_c(), path, value), UNKNOWN
+
+
+VECTOR_COUNT = 140
+
+
 def vectors():
-    for group in (lifecycle_cases, request_cases, decision_cases, broken_cases):
+    for group in (lifecycle_cases, request_cases, decision_cases, broken_cases, transition_cases):
         for name, case, expected in group():
             yield name, deepcopy(case), deepcopy(expected)
 
@@ -465,6 +530,8 @@ class SequenceFixtures(SimpleTestCase):
         recorded = swapped['events'][-1]['result']['design']['pairs']
         self.assertEqual(recorded, good['observations'][1]['pairs'])
         observed = swapped['observations'][1]['pairs']
+        self.assertEqual(recorded[5:7], [['h-06/mgmt-p0', 'l-02/E1/3'], ['h-07/mgmt-p0', 'l-03/E1/1']])
+        self.assertEqual(observed[5:7], [['h-06/mgmt-p0', 'l-03/E1/1'], ['h-07/mgmt-p0', 'l-02/E1/3']])
         self.assertNotEqual(recorded, observed)
         self.assertCountEqual([p for pair in recorded for p in pair], [p for pair in observed for p in pair])
 
@@ -498,7 +565,7 @@ class SequenceFixtures(SimpleTestCase):
         self.assertEqual(by_name['choice-survives-retired']['decision'], uid(302))
         self.assertEqual({by_name[name]['disposition'] for name in ('fresh-repeat', 'stale-base', 'conflict-actor')},
                          {'fresh', 'stale', 'conflict'})
-        self.assertEqual(len(cases), 107)
+        self.assertEqual(len(cases), VECTOR_COUNT)
         fingerprints = {encoded(case) for _, case, _ in cases}
         self.assertEqual(len(fingerprints), len(cases), 'duplicate scenario inputs')
         print(f'#827 sequence fixtures: {len(cases)} distinct vectors', flush=True)
@@ -534,14 +601,19 @@ class SequenceContract(SimpleTestCase):
             self.fail('Missing private sequence evaluator. Zero sequence comparisons executed.')
 
         cases = list(vectors())
-        self.assertEqual(len(cases), 107)
+        self.assertEqual(len(cases), VECTOR_COUNT)
+        reached = passed = 0
         for name, case, expected in cases:
             with self.subTest(case=name):
                 before = encoded(case)
                 with observe_calls() as (cleanup, enqueue, callback):
+                    reached += 1
                     observed = reader.evaluate(**case)
                 cleanup.assert_not_called()
                 enqueue.assert_not_called()
                 callback.assert_not_called()
                 self.assertEqual(encoded(case), before)
                 self.assertEqual(encoded(observed), encoded(expected))
+                passed += 1
+        print(f'#827 sequence comparisons: {reached} reached, {passed} passed', flush=True)
+        self.assertEqual(reached, VECTOR_COUNT)
