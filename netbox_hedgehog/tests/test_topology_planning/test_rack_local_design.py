@@ -240,6 +240,7 @@ class RackDesignTests(ScenarioInputs, TestCase):
                 physical_layout = flipped['rack_local_v1']['layout']
                 physical_layout['links'] = [pair[::-1] for pair in reversed(layout['links'])]
                 self.assertTrue(_matches_layout(rows, physical_layout, site_id))
+                self.assertTrue(self.reader.matches(self.plan.pk, predicted))
                 self.assertFalse(self.reader.matches(self.plan.pk, flipped))
                 a, b = physical_layout['links'][:2]
                 a[0], b[0] = b[0], a[0]
