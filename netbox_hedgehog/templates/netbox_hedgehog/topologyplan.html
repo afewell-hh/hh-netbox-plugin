@@ -24,7 +24,7 @@
                     <tr>
                         <th scope="row">Device Generation</th>
                         <td>
-                            {% if private_history_unverified %}
+                            {% if rack_history_unverified %}
                                 <span class="badge badge-secondary">Sync unknown</span>
                                 <br><small class="text-muted">The last successful generation cannot be verified.
                                     Preserve the inventory for review. Automatic recovery is unavailable.</small>
@@ -918,7 +918,9 @@
         <div class="card">
             <h5 class="card-header">Rack Locality</h5>
             <div class="card-body">
-                {% if locality_ranges %}
+                {% if rack_pending %}
+                    <p class="text-muted mb-0">Rack placement is unavailable while this plan is on hold.</p>
+                {% elif locality_ranges %}
                     <table class="table table-sm table-hover">
                         <thead>
                             <tr>
@@ -956,7 +958,7 @@
                         </tbody>
                     </table>
                 {% else %}
-                    <p class="text-muted mb-0">No rack-locality ranges. Enable rack placement on a server class and generate.</p>
+                    <p class="text-muted mb-0">No rack-locality ranges are visible for this plan.</p>
                 {% endif %}
             </div>
         </div>

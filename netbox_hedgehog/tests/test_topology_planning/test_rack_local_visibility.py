@@ -100,6 +100,15 @@ class PlanVisibilityTests(TestCase):
         with _read_only(self):
             _absent(self, self._page(), 'other-zone-canary')
 
+    def test_failure_report_never_resolves_a_foreign_connection(self):
+        other = self.other.server_classes.get().connections.get(connection_id='management')
+        type(other).objects.filter(pk=other.pk).update(connection_id='other-connection-canary')
+        self.states.update(status='failed', mismatch_report={'mismatches': [{'connection_id': other.pk}]})
+        with _read_only(self):
+            page = self._page()
+            self.assertContains(page, f'#{other.pk}')
+            _absent(self, page, 'other-connection-canary', other.get_absolute_url())
+
     def test_draft_hides_prior_placement_without_implying_an_empty_rack(self):
         self.plan.server_classes.get().connections.filter(connection_id='management').update(
             rack_policy=recovery.LOCAL)

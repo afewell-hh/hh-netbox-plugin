@@ -16,7 +16,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.html import format_html
 from django.views import View
 
-from dcim.models import Device, Cable
+from dcim.models import Cable, Device, Rack
 
 from netbox.views import generic
 from .. import models, tables, forms, choices
@@ -207,9 +207,12 @@ class TopologyPlanView(generic.ObjectView):
         mismatch_rows = []
         bay_error_rows = []
 
+        # Do not resolve names or links from a previous attempt on a held plan.
+        rack_pending = pooled_blocker(instance)
         gs = getattr(instance, 'generation_state', None)
         if (
-            gs is not None
+            not rack_pending
+            and gs is not None
             and gs.status == choices.GenerationStatusChoices.FAILED
             and gs.mismatch_report  # falsy guard: None and {} both excluded
         ):
@@ -223,7 +226,7 @@ class TopologyPlanView(generic.ObjectView):
                 conn_labels = {
                     c.pk: c.connection_id
                     for c in models.PlanServerConnection.objects.filter(
-                        pk__in=conn_pks
+                        server_class__plan=instance, pk__in=conn_pks
                     ).only('pk', 'connection_id')
                 }
                 for entry in sweep_entries:
@@ -266,28 +269,25 @@ class TopologyPlanView(generic.ObjectView):
 
         # BOM context injection (#382)
         from netbox_hedgehog.services.bom_export import get_plan_bom
-        from netbox_hedgehog.services.rack_history import has_private_history
 
-        rack_pending = pooled_blocker(instance)
-        gs_for_bom = getattr(instance, 'generation_state', None)
-        if not rack_pending and gs_for_bom is not None and gs_for_bom.status == choices.GenerationStatusChoices.GENERATED:
+        if not rack_pending and gs is not None and gs.status == choices.GenerationStatusChoices.GENERATED:
             plan_bom = get_plan_bom(instance)
         else:
             plan_bom = None
 
         # BOM comparison context injection (#401)
         from netbox_hedgehog.services.bom_comparison import compare_plan_vs_generated
-        if not rack_pending and gs_for_bom is not None and gs_for_bom.status == choices.GenerationStatusChoices.GENERATED:
+        if not rack_pending and gs is not None and gs.status == choices.GenerationStatusChoices.GENERATED:
             plan_bom_comparison = compare_plan_vs_generated(instance)
         else:
             plan_bom_comparison = None
 
         # Display-only sync classification (#739); never affects actions.
         if (
-            gs_for_bom is not None
-            and gs_for_bom.status == choices.GenerationStatusChoices.GENERATED
+            gs is not None
+            and gs.status == choices.GenerationStatusChoices.GENERATED
         ):
-            sync_display_state = gs_for_bom.sync_display_state()
+            sync_display_state = gs.sync_display_state()
         else:
             sync_display_state = None
 
@@ -297,10 +297,16 @@ class TopologyPlanView(generic.ObjectView):
         server_link_review = build_server_link_review(instance)
         switch_fabric_review = build_switch_fabric_review(instance)
 
-        # DIET-607: plan-scoped rack-locality report (restricted to viewable rows).
-        locality_ranges = models.PlanLocalityRange.objects.restrict(
-            request.user, 'view'
-        ).filter(plan=instance).select_related('server_class', 'rack', 'switch', 'zone')
+        # A visible allocation row does not grant access to the physical endpoints.
+        locality_ranges = models.PlanLocalityRange.objects.none()
+        if not rack_pending:
+            locality_ranges = models.PlanLocalityRange.objects.restrict(request.user, 'view').filter(
+                plan=instance,
+                server_class__plan=instance,
+                zone__switch_class__plan=instance,
+                rack__in=Rack.objects.restrict(request.user, 'view'),
+                switch__in=Device.objects.restrict(request.user, 'view'),
+            ).select_related('server_class', 'rack', 'switch', 'zone')
 
         return {
             'server_classes': instance.server_classes.all(),
@@ -321,7 +327,7 @@ class TopologyPlanView(generic.ObjectView):
             'mismatch_rows': mismatch_rows,
             'bay_error_rows': bay_error_rows,
             'rack_pending': rack_pending,
-            'private_history_unverified': bool(rack_pending and has_private_history([instance.pk])),
+            'rack_history_unverified': rack_pending == UNVERIFIED,
             'can_preview_racks': can_calculate_design and bool(rack_pending) and local_connections(instance).exists(),
             'plan_bom': plan_bom,
             'plan_bom_comparison': plan_bom_comparison,
