@@ -215,20 +215,21 @@ def _matches_layout(rows, layout, site_id):
     return not peers
 
 
-def _consistent(*, plan_id, site_id, actor_id, mode, state_id, accepted_at, generation_id,
-                attempt_id, request_id, layout, inventory_digest, snapshot_digest):
+def _first_result(*, plan_id, site_id, actor_id, mode, state_id, accepted_at, generation_id,
+                  attempt_id, request_id):
+    """Shared joins for a synchronous first result. Caller must check opt-out history."""
     if (any(type(pk) is not int or not 0 < pk < 2**63 for pk in (plan_id, site_id, actor_id, state_id))
             or any(type(pk) is not UUID for pk in (generation_id, attempt_id, request_id))
             or type(accepted_at) is not datetime or not is_aware(accepted_at)
-            or mode not in ('local', 'pooled') or not _native_json(layout)):
-        return False
+            or mode not in ('local', 'pooled')):
+        return None
     plan = TopologyPlan.objects.select_for_update().get(pk=plan_id)
     receipt = RackAcceptance.objects.select_for_update().get(plan=plan)
     state = GenerationState.objects.select_for_update().get(plan=plan)
     # A second attempt, even failed, requires a separate history protocol.
     attempts = list(RackAttempt.objects.select_for_update().filter(plan=plan).order_by('pk')[:2])
-    if len(attempts) != 1 or RackOptOut.objects.filter(plan=plan).exists():
-        return False
+    if len(attempts) != 1:
+        return None
     owner = attempts[0]
     slug = DeviceGenerator.DEFAULT_SITE_SLUG
     if not (
@@ -249,8 +250,20 @@ def _consistent(*, plan_id, site_id, actor_id, mode, state_id, accepted_at, gene
         and _encoded(owner.ownership) == _encoded({'empty': True})
         and Site.objects.filter(pk=site_id, slug=slug).exists()
     ):
-        return False
+        return None
+    return plan, receipt, state, owner
 
+
+def _consistent(*, layout, inventory_digest, snapshot_digest, **reference):
+    if not _native_json(layout):
+        return False
+    bound = _first_result(**reference)
+    if not bound:
+        return False
+    plan, receipt, state, owner = bound
+    if RackOptOut.objects.filter(plan=plan).exists():
+        return False
+    mode, site_id = receipt.mode, receipt.site_id
     snapshot = state.snapshot
     sections = {'server_classes', 'switch_classes', 'connections', 'port_zones', 'mclag_domains'}
     if mode == 'local':
