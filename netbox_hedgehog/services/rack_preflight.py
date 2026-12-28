@@ -3,10 +3,12 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from dcim.models import Cable, CableTermination, Device, Interface, Rack, RackReservation, Site
 
 from .device_generator import DeviceGenerator
+from .rack_calculation import device_name_keys
 
 
 @dataclass(frozen=True)
@@ -70,10 +72,11 @@ def inspect_destination(plan, resolution):
             return Destination(site_id, 'A plan inventory record lacks its ownership tag.')
     if site_id is not None:
         rack_names = [r.rack for r in resolution.racks]
-        names = [p.name for p in resolution.placements]
         if Rack.objects.filter(site_id=site_id, name__in=rack_names).exclude(pk__in=rack_ids).exists():
             return Destination(site_id, 'A planned rack name is already in use at the destination site.')
-        if Device.objects.filter(site_id=site_id, name__in=names).exclude(pk__in=device_ids).exists():
+        keys = device_name_keys([p.name for p in resolution.placements])
+        candidates = Device.objects.filter(site_id=site_id).exclude(pk__in=device_ids)
+        if candidates.alias(name_key=Lower('name')).filter(name_key__in=keys).exists():
             return Destination(site_id, 'A planned device name is already in use at the destination site.')
     elif Site.objects.filter(name=DeviceGenerator.DEFAULT_SITE_NAME).exists():
         return Destination(site_id, 'The default destination site name already belongs to a different site.')

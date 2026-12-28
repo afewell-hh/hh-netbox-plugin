@@ -10,7 +10,7 @@ from math import ceil
 
 from dcim.models import InterfaceTemplate, Rack
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 
 from netbox_hedgehog.models.topology_planning import (
     PlanServerConnection, PlanSwitchClass, SwitchPortZone,
@@ -196,6 +196,13 @@ def _source(row):
     _require(template.name.strip() and len(name) <= 64 and '{' not in name and '}' not in name,
              row, 'unsupported', 'Use an explicit NIC interface name that needs no substitution or truncation.')
     return name, template
+
+
+def device_name_keys(names):
+    """Match NetBox's Lower(name) using the database locale, without changing display names."""
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT lower(name) FROM unnest(%s::text[]) AS planned(name)', [names])
+        return [key for key, in cursor.fetchall()]
 
 
 def _names(plan, local):
@@ -396,6 +403,10 @@ def _resolve(plan, local, switches):
         used.update((leaf.pk, spines[0].pk))
 
     _require(used == set(switches), local, 'unsupported', 'The plan contains unassigned switch classes.')
+    # All rendered devices share one site and tenant. Racks have a separate namespace.
+    keys = device_name_keys([p.name for p in placements])
+    _require(len(set(keys)) == len(keys), local, 'conflict',
+             'Two planned devices have a duplicate name when case is ignored.')
     endpoints = {(end.name, end.interface) for link in links for end in link}
     _require(len(endpoints) == 2 * len(links), local, 'port', 'Two connections reuse a rendered terminal.')
     summary = {s.switch_class_id: dict(calculated=s.calculated_quantity, override=s.override_quantity,
