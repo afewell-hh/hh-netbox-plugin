@@ -141,12 +141,14 @@ class DeviceGenerator:
     DEFAULT_RACK_STARTING_UNIT = 1
 
     def __init__(self, plan: TopologyPlan, site: Site | None = None, logger=None):
-        from .rack_policy import require_pooled_plan
+        from .rack_policy import require_pooled_generation
 
-        require_pooled_plan(plan)
+        ready = require_pooled_generation(plan, allow_uncalculated=True)
         self.plan = plan
-        self.site = site or self._ensure_default_site()
-        self.tag = self._ensure_default_tag()
+        self.site = site
+        self.tag = None
+        if ready:
+            self._ensure_defaults()
         self.port_allocator = PortAllocatorV2()
         self.logger = logger
 
@@ -159,6 +161,10 @@ class DeviceGenerator:
         # (server_class.pk, rack_index, switch.pk, zone.pk).
         self._locality_cells: dict[tuple, dict] = {}
 
+    def _ensure_defaults(self):
+        self.site = self.site or self._ensure_default_site()
+        self.tag = self.tag or self._ensure_default_tag()
+
     def _cleanup_generated_objects(self) -> None:
         """
         Delete all previously generated objects for this plan.
@@ -170,9 +176,9 @@ class DeviceGenerator:
         """
         from dcim.models import Cable, Rack
         from netbox_hedgehog.models.topology_planning import PlanLocalityRange
-        from .rack_policy import require_pooled_plan
+        from .rack_policy import require_pooled_generation
 
-        require_pooled_plan(self.plan)
+        require_pooled_generation(self.plan)
         plan_id = str(self.plan.pk)
 
         # 0) Locality report rows (plan-scoped; CASCADE FKs, no PROTECT targets).
@@ -275,9 +281,13 @@ class DeviceGenerator:
         or the per-spine fabric-port capacity would be exceeded. A rejected
         plan leaves previously generated inventory and GenerationState intact.
         """
-        from .rack_policy import require_pooled_plan
+        from .rack_policy import require_pooled_generation
 
-        require_pooled_plan(self.plan)
+        # A retained caller may still have prefetched the old local counts.
+        # Generate and snapshot from a fresh plan, just like admission.
+        self.plan = TopologyPlan.objects.get(pk=self.plan.pk)
+        require_pooled_generation(self.plan)
+        self._ensure_defaults()
         observer = _pooled_observer.get()
         if observer is not None:
             observer.start(self.plan)

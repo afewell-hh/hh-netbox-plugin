@@ -225,7 +225,14 @@ No space is reserved. The positions and links are proposals. Generation
 and exports remain unavailable for this draft.
 
 If the target changed, reopen the form and check it again. To withdraw the
-constraint, explicitly choose **Existing distribution** and save.
+constraint, explicitly choose **Existing distribution** and save. Run
+**Calculate design** again and review the switch quantities before generating
+devices. For example, seven servers in three racks can use two shared
+four-port management switches after you withdraw the constraint. An old
+confirmation can still show the previous counts. If direct generation
+reports a mismatch, return to the plan, recalculate and reopen the preview.
+An explicit quantity override still takes precedence. Changing the policy
+does not clear a hold on unverified inventory.
 
 ## Permissions summary
 

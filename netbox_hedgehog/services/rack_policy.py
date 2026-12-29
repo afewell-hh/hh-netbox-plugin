@@ -1,7 +1,8 @@
 """Explicit rack intent. Never send an opted-in draft to the pooled allocator."""
 from django.core.exceptions import ValidationError
 
-from netbox_hedgehog.models.topology_planning import GenerationState, PlanServerConnection
+from netbox_hedgehog.choices import FabricClassChoices, HedgehogRoleChoices, PortZoneTypeChoices, TopologyModeChoices
+from netbox_hedgehog.models.topology_planning import GenerationState, PlanServerConnection, PlanSwitchClass
 from netbox_hedgehog.services.rack_history import has_private_history
 from netbox_hedgehog.utils.snapshot_builder import has_rack_evidence
 
@@ -41,6 +42,47 @@ def require_pooled_plan(plan):
     reason = pooled_blocker(plan)
     if reason:
         raise ValidationError(reason, code='rack_local_unsupported')
+
+
+def require_pooled_generation(plan, *, allow_uncalculated=False):
+    """Check management quantities without saving anything or changing export eligibility.
+
+    Clearing a connection's policy leaves the saved local leaf and spine counts
+    in place. The policy can even have been cleared on a different connection
+    target, so start from the plan's OOB zones, not the current IPMI rows.
+    Only construction may return False for an uncalculated plan. In that
+    case the caller must defer site and tag creation until generation.
+    """
+    from netbox_hedgehog.utils.topology_calculations import calculate_spine_quantity, calculate_switch_quantity
+
+    require_pooled_plan(plan)
+    switches = PlanSwitchClass.objects.filter(plan_id=plan.pk)
+    leaves = list(switches.filter(
+        fabric_class=FabricClassChoices.MANAGED,
+        topology_mode=TopologyModeChoices.SPINE_LEAF,
+        hedgehog_role=HedgehogRoleChoices.SERVER_LEAF,
+        port_zones__zone_type=PortZoneTypeChoices.OOB,
+    ).distinct())
+    if not leaves:
+        return True
+    spines = switches.filter(fabric_name__in={leaf.fabric_name for leaf in leaves},
+                             hedgehog_role=HedgehogRoleChoices.SPINE)
+    automatic = [row for row in [*leaves, *spines] if row.override_quantity is None]
+    if allow_uncalculated and any(row.calculated_quantity is None for row in automatic):
+        return False
+    # Check leaves first. The ordinary spine calculation reads their saved
+    # effective counts, including deliberate overrides.
+    for row in automatic:
+        calculate = (calculate_spine_quantity if row.hedgehog_role == HedgehogRoleChoices.SPINE
+                     else calculate_switch_quantity)
+        if row.calculated_quantity is None or row.calculated_quantity != calculate(row):
+            raise ValidationError(
+                'Saved switch quantities do not match the current design. '
+                'Run Calculate design before generating devices.',
+                code='stale_switch_quantities',
+            )
+
+    return True
 
 
 def validate_connection_policy(connection):

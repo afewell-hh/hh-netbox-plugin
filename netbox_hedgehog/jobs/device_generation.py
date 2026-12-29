@@ -58,20 +58,23 @@ class DeviceGenerationJob(JobRunner):
 
         self.logger.info(f"Starting device generation for plan: {plan.name} (ID: {plan.pk})")
 
+        from django.core.exceptions import ValidationError
         from netbox_hedgehog.services.rack_history import has_private_history
-        from netbox_hedgehog.services.rack_policy import pooled_blocker
+        from netbox_hedgehog.services.rack_policy import require_pooled_generation
 
-        reason = pooled_blocker(plan)
-        if reason:
+        try:
+            require_pooled_generation(plan)
+        except ValidationError as exc:
+            reason = ' '.join(exc.messages)
             # The ordinary worker has no attempt identity for a protected plan.
             if has_private_history([plan.pk]):
-                raise ValueError(f'rack_local_stale: {reason}')
+                raise ValueError(f'rack_local_stale: {reason}') from exc
             # A connection can change after an ordinary job was admitted.
             # Fail only our queued attempt, never take ownership from a newer job.
             GenerationState.objects.filter(
                 plan=plan, job_id=self.job.pk, status=GenerationStatusChoices.QUEUED,
             ).update(status=GenerationStatusChoices.FAILED)
-            raise ValueError(f'rack_local_stale: {reason}')
+            raise ValueError(f'rack_local_stale: {reason}') from exc
 
         # Get or create GenerationState and update to IN_PROGRESS
         state, created = GenerationState.objects.get_or_create(
