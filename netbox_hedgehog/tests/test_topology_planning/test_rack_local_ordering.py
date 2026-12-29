@@ -2,12 +2,16 @@
 from contextlib import contextmanager
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.contrib.messages import ERROR, SUCCESS, get_messages
 from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
 
 from core.models import Job
+from users.models import ObjectPermission
+
 from netbox_hedgehog.models.topology_planning import (
     GenerationState, PlanServerConnection, PlanSwitchClass, RackAttempt, TopologyPlan,
 )
@@ -17,7 +21,7 @@ from netbox_hedgehog.utils.topology_calculations import update_plan_calculations
 from . import test_rack_local_drafts as drafts
 from . import test_rack_local_lifecycle as lifecycle
 from .rack_local_fixture import build_legacy_plan
-from .test_rack_local_authoring import LOCAL, PREFIX, _HiddenInputs, _management
+from .test_rack_local_authoring import LOCAL, PREFIX, _HiddenInputs, _management, _second_draft
 from .test_rack_local_lifecycle import _dispatch, _url
 from .test_rack_local_safety import _stored
 
@@ -117,13 +121,8 @@ class RequestOrderingTests(TestCase):
         self._ordered(added, ('INSERT INTO', PlanServerConnection))
 
     def test_queue_and_link_share_the_admission_lock(self):
-        with self.captureOnCommitCallbacks(execute=False) as callbacks, _trace() as calls:
-            response = self.client.post(_url(self.plan, 'generate_update'))
-        state = GenerationState.objects.get(plan=self.plan)
-        self.assertEqual(state.status, 'queued')
-        self.assertRedirects(response, state.job.get_absolute_url(), fetch_redirect_response=False)
-        dispatch, = _dispatch(callbacks)
-        self.assertEqual(dispatch.keywords['job'].pk, state.job_id)
+        with _trace() as calls:
+            self._queue()
         self._ordered(calls, ('UPDATE', PlanSwitchClass), ('INSERT INTO', GenerationState),
                       ('INSERT INTO', Job), ('UPDATE', GenerationState))
 
@@ -168,4 +167,67 @@ class RequestOrderingTests(TestCase):
         self.assertEqual(len(linked), 1)
         self.assertFalse(Job.objects.filter(pk=linked[0]).exists())
         self.assertEqual(_dispatch(callbacks), [])
+        self.assertEqual(_stored(), before)
+
+    def _queue(self):
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            response = self.client.post(_url(self.plan, 'generate_update'))
+        state = GenerationState.objects.get(plan=self.plan)
+        self.assertEqual(state.status, 'queued')
+        self.assertRedirects(response, state.job.get_absolute_url(), fetch_redirect_response=False)
+        dispatch, = _dispatch(callbacks)
+        self.assertEqual(dispatch.keywords['job'].pk, state.job_id)
+
+    def _busy_requests(self):
+        return [
+            (reverse(PREFIX + 'edit', args=[self.row.pk]), _management(self.server), 'Cannot modify plan'),
+            (reverse(PREFIX + 'delete', args=[self.row.pk]), {'confirm': True}, 'Cannot modify plan'),
+            (reverse(PREFIX + 'add') + '?_quickadd=1', {'quickadd-server_class': self.server.pk},
+             'Cannot modify plan'),
+            (_url(self.plan, 'recalculate'), {}, 'Cannot calculate design'),
+            (_url(self.plan, 'generate_update'), {}, 'already queued'),
+        ]
+
+    def test_denied_before_lock_or_busy_redirect(self):
+        self._queue()
+        other = _second_draft(self.plan)
+        user = get_user_model().objects.create_user(username='other-planner-827')
+        permission = ObjectPermission.objects.create(
+            name='other plan only', actions=['change'], constraints={'pk': other.plan_id},
+        )
+        permission.object_types.add(ContentType.objects.get_for_model(TopologyPlan))
+        permission.users.add(user)
+        self.client.force_login(user)
+        self.assertTrue(user.has_perm('netbox_hedgehog.change_topologyplan', other.plan))
+        self.assertFalse(user.has_perm('netbox_hedgehog.change_topologyplan', self.plan))
+        before = _stored()
+        for url, data, _ in self._busy_requests():
+            with self.subTest(url=url), _trace() as calls:
+                response = self.client.post(url, data)
+                locks = [sql for sql, _, _ in calls if 'FOR UPDATE' in sql]
+                self.assertEqual((response.status_code, len(locks)), (403, 0))
+        self.assertEqual(_stored(), before)
+
+    def test_admission_wins_and_each_waiter_observes_busy(self):
+        self._queue()
+        before = _stored()
+        for url, data, cause in self._busy_requests():
+            with self.subTest(url=url), self.captureOnCommitCallbacks(execute=False) as callbacks:
+                with _trace() as calls:
+                    response = self.client.post(url, data)
+                self.assertRedirects(response, self.plan.get_absolute_url(), fetch_redirect_response=False)
+                errors = [str(m) for m in get_messages(response.wsgi_request) if m.level == ERROR]
+                self.assertTrue(any(cause in message for message in errors), errors)
+                self._ordered(calls)
+            self.assertEqual(_dispatch(callbacks), [])
+            self.assertEqual(_stored(), before)
+
+    def test_edit_cannot_move_connection_to_another_plan(self):
+        other = _second_draft(self.plan)
+        path = reverse(PREFIX + 'edit', args=[self.row.pk])
+        data = _HiddenInputs(self.client.get(path)).values
+        before = _stored()
+        response = self.client.post(path, {**data, **_management(other), 'rack_policy': ''})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue({'nic', 'target_zone'}.issubset(response.context['form'].errors))
         self.assertEqual(_stored(), before)
