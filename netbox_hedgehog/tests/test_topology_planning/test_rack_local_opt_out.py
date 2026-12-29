@@ -270,6 +270,16 @@ class SavedQuantityAdmissionTests(TestCase):
         spine.save()
         self._refused(lambda: DeviceGenerator(self.plan))
 
+    def test_ordinary_management_edit_also_requires_fresh_quantities(self):
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+
+        # No policy change. Seven servers on three ports per leaf need three.
+        self.assertFalse(self.plan.server_classes.get().connections.exclude(rack_policy='').exists())
+        _ports(self.plan, 'l', 'oob', [1, 2, 3])
+        self._refused(lambda: DeviceGenerator(self.plan))
+        self._calculate(self.plan, 3)
+        DeviceGenerator(self.plan)
+
     def test_old_handler_cannot_claim_replacement_on_stale_counts(self):
         from netbox_hedgehog.jobs.device_generation import DeviceGenerationJob
         from .test_rack_local_lifecycle import _inventory
@@ -285,6 +295,7 @@ class SavedQuantityAdmissionTests(TestCase):
         with _observe('__init__') as writer:
             job = self._handle(dispatch)
         self.assertIn(job.status, ('errored', 'failed'))
-        self.assertIn('Saved switch quantities do not match', str(job.error) + str(job.log_entries))
+        self.assertIn('stale_switch_quantities: Saved switch quantities do not match',
+                      str(job.error) + str(job.log_entries))
         writer.assert_not_called()
         self.assertEqual((_inventory(), _rows(GenerationState)), before)

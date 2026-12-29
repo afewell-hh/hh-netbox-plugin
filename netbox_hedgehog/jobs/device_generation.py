@@ -74,7 +74,10 @@ class DeviceGenerationJob(JobRunner):
             GenerationState.objects.filter(
                 plan=plan, job_id=self.job.pk, status=GenerationStatusChoices.QUEUED,
             ).update(status=GenerationStatusChoices.FAILED)
-            raise ValueError(f'rack_local_stale: {reason}') from exc
+            code = getattr(exc, 'code', None)
+            if code == 'rack_local_unsupported':
+                code = 'rack_local_stale'
+            raise ValueError(f'{code or "calculation_failed"}: {reason}') from exc
 
         # Get or create GenerationState and update to IN_PROGRESS
         state, created = GenerationState.objects.get_or_create(

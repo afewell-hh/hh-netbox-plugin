@@ -234,6 +234,13 @@ reports a mismatch, return to the plan, recalculate and reopen the preview.
 An explicit quantity override still takes precedence. Changing the policy
 does not clear a hold on unverified inventory.
 
+Direct generation also checks plans that have always used **Existing
+distribution**. For managed server leaves with an out-of-band (OOB) zone
+in a spine-leaf fabric, it checks automatic leaf and spine quantities
+against the current design. After changing server counts or eligible ports,
+run **Calculate design** before generating. Missing or outdated automatic
+quantities stop generation before it replaces your inventory.
+
 ## Permissions summary
 
 Use NetBox Object Permissions for regular users. Grant the relevant actions
