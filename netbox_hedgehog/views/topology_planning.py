@@ -476,16 +476,25 @@ class TopologyPlanGenerateView(PermissionRequiredMixin, View):
         context = self._build_context(plan)
         return render(request, self.template_name, context)
 
+    @transaction.atomic
     def post(self, request, pk):
         _require_topologyplan_change_permission(request)
-        plan = get_object_or_404(models.TopologyPlan, pk=pk)
-        _require_topologyplan_change_permission(request, plan)
+        # Connection forms take this same lock. Keep the policy used for
+        # placement and the snapshot written at the end in one transaction.
+        plan = _lock_editable_plan(request, pk)
         refusal = _generation_refusal(request, plan)
         if refusal is not None:
             return refusal
         # DIET-607: rack-enabled generation requires rack DCIM permissions on
         # this (synchronous) path too — must not bypass rack RBAC.
         _require_rack_permissions(request, plan)
+        if _generation_is_busy(plan):
+            messages.error(
+                request,
+                "Cannot generate devices: generation is queued or in progress for this plan. "
+                "Check the job status before trying again."
+            )
+            return redirect(plan.get_absolute_url())
         if plan.server_classes.count() == 0 or plan.switch_classes.count() == 0:
             messages.error(
                 request,
@@ -503,8 +512,11 @@ class TopologyPlanGenerateView(PermissionRequiredMixin, View):
             return redirect('plugins:netbox_hedgehog:topologyplan_generate', pk=plan.pk)
 
         try:
-            generator = DeviceGenerator(plan=plan)
-            result = generator.generate_all()
+            # The constructor can create the default site and tag. Roll those
+            # back too before converting a generation exception to a redirect.
+            with transaction.atomic():
+                generator = DeviceGenerator(plan=plan)
+                result = generator.generate_all()
         except ValidationError as exc:
             messages.error(request, f"Generation failed: {' '.join(exc.messages)}")
             return redirect('plugins:netbox_hedgehog:topologyplan_generate', pk=plan.pk)
