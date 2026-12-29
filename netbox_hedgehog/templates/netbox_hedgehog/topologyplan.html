@@ -622,15 +622,21 @@
             <div class="card-body table-responsive">
                 {% if switch_classes %}
                     <table class="table table-hover">
+                        {% if rack_pending %}
+                        <caption class="caption-top">
+                            Saved quantities may be out of date. A failed calculation keeps the previous values.
+                            {% if can_calculate_design %}Use <strong>Calculate design</strong> to refresh them.{% endif %}
+                        </caption>
+                        {% endif %}
                         <thead>
                             <tr>
                                 <th>ID</th>
                                 <th>Fabric Name</th>
                                 <th>Fabric Class</th>
                                 <th>Role</th>
-                                <th>Calculated</th>
+                                <th>{% if rack_pending %}Saved calculation{% else %}Calculated{% endif %}</th>
                                 <th>Override</th>
-                                <th>Effective</th>
+                                <th>{% if rack_pending %}Effective (saved inputs){% else %}Effective{% endif %}</th>
                             </tr>
                         </thead>
                         <tbody>

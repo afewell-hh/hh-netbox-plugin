@@ -5,7 +5,13 @@
 {% if rack_pending %}
     <h5>Generation Preview</h5>
     <div class="alert alert-warning" role="alert">{{ rack_pending }}</div>
-    {% if not object.last_generated_at %}<p>No previous generation detected.</p>{% endif %}
+    {% if rack_preview_history == 'empty' %}
+        <p>No previous generation detected.</p>
+    {% elif rack_preview_history == 'pooled' %}
+        <p>Previous pooled generation used the existing distribution. This preview shows the rack-local draft.</p>
+    {% else %}
+        <p>Sync unknown. The previous generation result cannot be verified. Preserve existing inventory for review.</p>
+    {% endif %}
     <section id="rack-capacity" aria-label="Planned rack capacity">
         {% for issue in resolution.errors %}
             <div class="alert alert-danger" role="alert">{{ issue.error }}</div>

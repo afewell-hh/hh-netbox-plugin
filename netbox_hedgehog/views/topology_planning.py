@@ -21,6 +21,7 @@ from dcim.models import Cable, Device, Rack
 from netbox.views import generic
 from .. import models, tables, forms, choices
 from ..forms.native_export import NativeExportForm
+from ..models.topology_planning.generation import SYNC_CHANGED, SYNC_IN_SYNC
 from ..services.native_wiring import SHAPE, current_generation, native_scopes, native_wiring
 from ..services.device_generator import DeviceGenerator
 from ..services.rack_policy import (
@@ -386,6 +387,19 @@ class TopologyPlanDeleteView(generic.ObjectDeleteView):
     queryset = models.TopologyPlan.objects.all()
 
 
+def _rack_preview_history(plan, *, unverified):
+    """Classify the previous result for display only. Queued rows also have timestamps."""
+    if unverified:
+        return 'unknown'
+    state = getattr(plan, 'generation_state', None)
+    if state is None:
+        return 'empty'
+    if (state.status == choices.GenerationStatusChoices.GENERATED
+            and state.sync_display_state() in (SYNC_CHANGED, SYNC_IN_SYNC)):
+        return 'pooled'
+    return 'unknown'
+
+
 def _rack_preview(request, plan, *, submitting=False):
     from ..services.rack_calculation import resolve_rack_plan
     from ..services.rack_preflight import inspect_destination
@@ -442,8 +456,10 @@ class TopologyPlanGenerateView(PermissionRequiredMixin, View):
         plan = get_object_or_404(models.TopologyPlan, pk=pk)
         _require_topologyplan_change_permission(request, plan)
         if local_connections(plan).exists():
+            unverified = has_saved_rack_evidence(plan)
             return render(request, self.template_name, {
-                'object': plan, 'rack_pending': UNVERIFIED if has_saved_rack_evidence(plan) else RACK_PENDING,
+                'object': plan, 'rack_pending': UNVERIFIED if unverified else RACK_PENDING,
+                'rack_preview_history': _rack_preview_history(plan, unverified=unverified),
                 **_rack_preview(request, plan),
             })
         if has_saved_rack_evidence(plan):

@@ -193,7 +193,18 @@ same rack. Its data port can connect to an unmounted shared leaf. Follow
 the fabric column to check both spine paths. The preview saves nothing.
 
 **Calculate design** saves switch quantities only after all
-racks and fabrics pass. With seven servers at three per rack, the management
+racks and fabrics pass. On a rack-local draft, **Switch Classes** shows
+saved calculations and effective quantities including overrides. These values
+can be out of date after an edit or a failed calculation, even after you sign
+in again. Check **Preview rack placement** for the current proposal, correct
+any shortage, then run **Calculate design** to refresh the saved values.
+
+A previous pooled generation used the old distribution. **Sync unknown**
+means the previous result cannot be verified. Preserve existing inventory
+for review. Only a draft without a recorded generation or rack history
+shows **No previous generation detected** in rack preview.
+
+With seven servers at three per rack, the management
 switches serve 3, 3 and 1 servers. Two usable ports per switch would leave
 the first two racks short even when a different rack has free ports.
 
