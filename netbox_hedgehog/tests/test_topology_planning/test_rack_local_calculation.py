@@ -198,6 +198,7 @@ class RackOperatorDisplayTests(TestCase):
         self._calculate(plan, 3)
         # Four hosts at 3+1 need two leaves, but the first cannot serve three ports.
         physical._write(plan.server_classes.get(), quantity=4)
+        self._check_saved(self._detail(plan), '3', '2')  # Edit alone, before any failed POST.
         physical._ports(plan, 'l', 'oob', [1, 2])
         before = boundary._state()
         notice = 'rack-00 needs 3 management ports on l/oob. Only 2 are available.'
@@ -265,6 +266,29 @@ class RackOperatorDisplayTests(TestCase):
             self.assertIn('Previous pooled generation', text)
             self.assertNotIn('No previous generation detected', text)
             self.assertNotIn('Sync unknown', text)
+
+        # Keep the real snapshot intact. Status alone must prevent a success claim.
+        for status in ('dirty', 'queued', 'in_progress', 'failed'):
+            with self.subTest(status=status):
+                self.assertEqual(states.update(status=status), 1)
+                text = boundary._text(self._preview(plan))
+                self.assertIn('Sync unknown', text)
+                self.assertNotIn('Previous pooled generation', text)
+                self.assertNotIn('No previous generation detected', text)
+
+    def test_opted_out_history_does_not_promise_atomic_pooled_calculation(self):
+        from .test_rack_local_storage import _decision
+
+        plan = self._plan('R2', local=True)
+        self._calculate(plan, 3)
+        self._choose(plan, '')
+        _decision(plan, connection_id=plan.server_classes.get().connections.get(connection_id='management').pk)
+        page = self._detail(plan)
+        self.assertIn('Sync unknown', boundary._text(page))
+        table = self._switches(page)
+        self.assertIn('Saved quantities may be out of date', boundary._text(table))
+        self.assertIn('after edits or calculation errors', boundary._text(table))
+        self.assertNotIn('A failed calculation keeps the previous values', boundary._text(table))
 
     def test_state_timestamp_is_not_evidence_of_a_successful_build(self):
         plan = self._plan('R2', local=True)
