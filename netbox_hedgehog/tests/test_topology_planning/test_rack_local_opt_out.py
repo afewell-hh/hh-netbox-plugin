@@ -233,6 +233,31 @@ class SavedQuantityAdmissionTests(TestCase):
         self._stale()
         self._refused(writer.generate_all)
 
+    def test_no_defaults_for_missing_management_counts(self):
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+
+        self.plan.switch_classes.update(calculated_quantity=None)
+        with boundary._observe_writes() as writes:
+            writer = DeviceGenerator(self.plan)
+        self.assertEqual(writes, [])
+        self._refused(writer.generate_all)
+        self._calculate(self.plan, 2)
+        outside = inventory_ids()
+        writer.generate_all()
+        assert_physical(self, self.plan, local=False, outside=outside)
+
+    def test_prefetched_local_counts_do_not_survive_recalculation(self):
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+
+        self._stale()
+        saved = type(self.plan).objects.prefetch_related('switch_classes').get(pk=self.plan.pk)
+        self._calculate(self.plan, 2)
+        cached = {row.switch_class_id: row.effective_quantity for row in saved.switch_classes.all()}
+        self.assertEqual(cached['l'], 3)
+        outside = inventory_ids()
+        DeviceGenerator(saved).generate_all()
+        assert_physical(self, self.plan, local=False, outside=outside)
+
     def test_management_spine_alone_is_stale(self):
         from netbox_hedgehog.services.device_generator import DeviceGenerator
 
