@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 
 from netbox_hedgehog.choices import PortZoneTypeChoices, TopologyModeChoices
 from netbox_hedgehog.models.topology_planning import BreakoutOption, SwitchPortZone
@@ -1145,6 +1146,7 @@ def _select_equal_spine_count(spine_switch_class, participating_leaves,
     )
 
 
+@transaction.atomic
 def update_plan_calculations(plan):
     """
     Update calculated_quantity for all switch classes in a topology plan.
@@ -1191,6 +1193,9 @@ def update_plan_calculations(plan):
     """
     from netbox_hedgehog.services.rack_policy import local_connections
 
+    # Standalone callers (including the CLI) need the same ordering as the
+    # web views. Choose the calculation only after any earlier editor commits.
+    plan = type(plan).objects.select_for_update().get(pk=plan.pk)
     if local_connections(plan).exists():
         from netbox_hedgehog.services.rack_calculation import resolve_rack_plan
 

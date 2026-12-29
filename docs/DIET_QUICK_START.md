@@ -241,6 +241,14 @@ against the current design. After changing server counts or eligible ports,
 run **Calculate design** before generating. Missing or outdated automatic
 quantities stop generation before it replaces your inventory.
 
+When two people work on the same plan, saving a server connection,
+**Calculate design**, and submitting **Generate/Update** take turns. If a
+rack-local edit finishes first, a waiting calculation uses that policy and
+a waiting generation request stops without queuing a job. If generation
+queues first, wait for the job to finish and reopen the form before editing.
+A policy change made after a calculation still requires a new calculation.
+Other plans can be calculated independently.
+
 ## Permissions summary
 
 Use NetBox Object Permissions for regular users. Grant the relevant actions
