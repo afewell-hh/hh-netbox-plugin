@@ -180,3 +180,86 @@ class DirectGenerateOptOutTests(PhysicalChecks, TestCase):
         row = self.plan.server_classes.get().connections.get(connection_id='management')
         _decision(self.plan, connection_id=row.pk)
         self._submit(held=True)
+
+
+class SavedQuantityAdmissionTests(TestCase):
+    """Exercise the shared writer and job independently of the HTTP refusal."""
+
+    _enqueue = lifecycle.RackLocalLifecycleTests._enqueue
+    _handle = lifecycle.RackLocalLifecycleTests._handle
+    _calculate = lifecycle.RackLocalLifecycleTests._calculate
+    _choose = drafts.RackDraftTests._choose
+
+    @classmethod
+    def setUpTestData(cls):
+        from .rack_local_fixture import build_legacy_plan
+
+        assert_test_target(cls())
+        cls.plan = build_legacy_plan('R2')
+
+    def setUp(self):
+        lifecycle.RackLocalLifecycleTests.setUp(self)
+        self._calculate(self.plan, 2)
+
+    def _stale(self):
+        self._choose(self.plan, LOCAL)
+        self._calculate(self.plan, 3)
+        self._choose(self.plan, '')
+        self.assertEqual(_switch(self.plan, 'l').effective_quantity, 3)
+
+    def _refused(self, operation):
+        from django.core.exceptions import ValidationError
+        from .test_rack_local_safety import _observe
+
+        before = _snapshot()
+        with boundary._observe_writes() as writes, _observe('_cleanup_generated_objects') as cleanup:
+            with self.assertRaisesMessage(ValidationError, 'Saved switch quantities do not match') as caught:
+                operation()
+        self.assertEqual(caught.exception.code, 'stale_switch_quantities')
+        cleanup.assert_not_called()
+        self.assertEqual(writes, [])
+        self.assertEqual(_snapshot(), before)
+
+    def test_new_generator_refuses_before_defaults(self):
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+
+        self._stale()
+        self._refused(lambda: DeviceGenerator(self.plan))
+
+    def test_retained_generator_rechecks_after_opt_out(self):
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+
+        writer = DeviceGenerator(self.plan)
+        self._stale()
+        self._refused(writer.generate_all)
+
+    def test_management_spine_alone_is_stale(self):
+        from netbox_hedgehog.services.device_generator import DeviceGenerator
+
+        # With two leaves the ordinary minimum is one spine. Drop the
+        # explicit two-spine override and retain the previous minimum of two.
+        spine = _switch(self.plan, 'm')
+        self.assertEqual((spine.calculated_quantity, spine.override_quantity), (1, 2))
+        spine.override_quantity = None
+        spine.calculated_quantity = 2
+        spine.save()
+        self._refused(lambda: DeviceGenerator(self.plan))
+
+    def test_old_handler_cannot_claim_replacement_on_stale_counts(self):
+        from netbox_hedgehog.jobs.device_generation import DeviceGenerationJob
+        from .test_rack_local_lifecycle import _inventory
+        from .test_rack_local_safety import _observe
+
+        dispatch = self._enqueue(self.plan)
+        replacement = DeviceGenerationJob.enqueue(name='replacement', user=self.user, plan_id=self.plan.pk)
+        self.assertEqual(GenerationState.objects.filter(plan=self.plan, status='queued').update(job=replacement), 1)
+        # Simulate a saved quantity changing while the web editor is locked.
+        self.assertEqual(self.plan.switch_classes.filter(switch_class_id='l', calculated_quantity=2)
+                         .update(calculated_quantity=3), 1)
+        before = _inventory(), _rows(GenerationState)
+        with _observe('__init__') as writer:
+            job = self._handle(dispatch)
+        self.assertIn(job.status, ('errored', 'failed'))
+        self.assertIn('Saved switch quantities do not match', str(job.error) + str(job.log_entries))
+        writer.assert_not_called()
+        self.assertEqual((_inventory(), _rows(GenerationState)), before)
