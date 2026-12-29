@@ -33,7 +33,8 @@ def _trace():
 
     def observe(execute, sql, params, many, context):
         result = execute(sql, params, many, context)
-        if 'netbox_hedgehog_' in sql or Job._meta.db_table in sql:
+        if ('netbox_hedgehog_' in sql or Job._meta.db_table in sql
+                or sql.startswith(('INSERT INTO "dcim_', 'DELETE FROM "dcim_', 'INSERT INTO "extras_tag"'))):
             calls.append((sql, params, tuple(connection.savepoint_ids)))
         return result
 
@@ -186,6 +187,7 @@ class RequestOrderingTests(TestCase):
              'Cannot modify plan'),
             (_url(self.plan, 'recalculate'), {}, 'Cannot calculate design'),
             (_url(self.plan, 'generate_update'), {}, 'already queued'),
+            (_url(self.plan, 'generate'), {}, 'queued or in progress'),
         ]
 
     def test_denied_before_lock_or_busy_redirect(self):
