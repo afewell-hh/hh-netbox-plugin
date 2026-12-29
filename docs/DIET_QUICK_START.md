@@ -241,13 +241,17 @@ against the current design. After changing server counts or eligible ports,
 run **Calculate design** before generating. Missing or outdated automatic
 quantities stop generation before it replaces your inventory.
 
-When two people work on the same plan, saving a server connection,
-**Calculate design**, and submitting **Generate/Update** take turns. If a
+When you add, edit or delete a server connection through its form,
+**Calculate design** and **Generate/Update** wait for that change to finish
+on the same plan. These actions also take turns with each other. If a
 rack-local edit finishes first, a waiting calculation uses that policy and
 a waiting generation request stops without queuing a job. If generation
-queues first, wait for the job to finish and reopen the form before editing.
+queues first, submitting the connection form returns you to the plan with
+a message. Wait for the job to finish and reopen the form before editing.
 A policy change made after a calculation still requires a new calculation.
-Other plans can be calculated independently.
+Other plans can be calculated independently. Coordinate edits to server
+classes and switch port zones separately. These checks do not cover those
+forms or the separate direct generation action.
 
 ## Permissions summary
 

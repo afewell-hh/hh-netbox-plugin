@@ -75,6 +75,14 @@ def _require_topologyplan_change_permission(request, plan=None):
             raise PermissionDenied
 
 
+def _lock_editable_plan(request, pk):
+    """Reject out-of-scope requests before waiting, then check the locked row."""
+    _require_topologyplan_change_permission(request, get_object_or_404(models.TopologyPlan, pk=pk))
+    plan = get_object_or_404(models.TopologyPlan.objects.select_for_update(), pk=pk)
+    _require_topologyplan_change_permission(request, plan)
+    return plan
+
+
 def _generation_is_busy(plan):
     """Observe both owners even if a state or Job is missing. This is not a lock."""
     from ..models.topology_planning import RackAttempt
@@ -601,13 +609,8 @@ class TopologyPlanGenerateUpdateView(View):
         Returns:
             HttpResponse redirect to detail page
         """
-        # Take the plan lock before checking eligibility or touching child rows.
         # NetBox dispatches on commit, after the job link has also been saved.
-        plan = get_object_or_404(models.TopologyPlan.objects.select_for_update(), pk=pk)
-
-        # Enforce change_topologyplan permission (supports ObjectPermission)
-        _require_topologyplan_change_permission(request, plan)
-
+        plan = _lock_editable_plan(request, pk)
         refusal = _generation_refusal(request, plan)
         if refusal is not None:
             return refusal
@@ -759,10 +762,7 @@ class TopologyPlanRecalculateView(PermissionRequiredMixin, View):
         updates or deletes NetBox inventory or GenerationState.
         """
         _require_topologyplan_change_permission(request)
-        plan = get_object_or_404(models.TopologyPlan.objects.select_for_update(), pk=pk)
-        # Object-level check: a constrained ObjectPermission must not allow
-        # calculating a plan it does not cover.
-        _require_topologyplan_change_permission(request, plan)
+        plan = _lock_editable_plan(request, pk)
 
         # A competing admission must finish linking its job before this check.
         if _generation_is_busy(plan):
@@ -1305,34 +1305,44 @@ class PlanServerConnectionView(generic.ObjectView):
 class _ConnectionPlanGuard:
     """Order connection writes with Calculate and Generate/Update on this plan."""
 
-    def dispatch(self, request, *args, **kwargs):
-        if request.method == 'POST':
-            with transaction.atomic():
-                return self._dispatch_for_plan(request, args, kwargs, lock=True)
-        return self._dispatch_for_plan(request, args, kwargs, lock=False)
+    # NetBox dispatch checks permissions and restricts self.queryset before
+    # these handlers. Do not expose a busy redirect ahead of that check.
+    def get(self, request, *args, **kwargs):
+        refusal = self._busy_redirect(request, kwargs.get('pk'), lock=False)
+        if refusal is not None:
+            return refusal
+        return super().get(request, *args, **kwargs)
 
-    def _dispatch_for_plan(self, request, args, kwargs, *, lock):
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        refusal = self._busy_redirect(request, kwargs.get('pk'), lock=True)
+        if refusal is not None:
+            return refusal
+        return super().post(request, *args, **kwargs)
+
+    def _busy_redirect(self, request, pk, *, lock):
         # Resolve only the owner ID here. The generic view loads the actual
         # connection and validates the submitted scope after any lock wait.
-        if kwargs.get('pk'):
+        if pk is not None:
             owner = self.queryset.values_list('server_class__plan_id', flat=True)
-            plan_id = get_object_or_404(owner, pk=kwargs['pk'])
-        else:
+            plan_id = get_object_or_404(owner, pk=pk)
+        elif lock:
             field = 'quickadd-server_class' if request.GET.get('_quickadd') else 'server_class'
             server_id = request.POST.get(field)
             try:
                 plan_id = models.PlanServerClass.objects.values_list('plan_id', flat=True).get(pk=server_id)
             except (models.PlanServerClass.DoesNotExist, ValueError):
                 # Leave missing or malformed selections to the form.
-                plan_id = None
+                return None
+        else:
+            return None
 
-        if plan_id is not None:
-            plans = models.TopologyPlan.objects
-            plan = get_object_or_404(plans.select_for_update() if lock else plans.all(), pk=plan_id)
-            if _generation_is_busy(plan):
-                messages.error(request, "Cannot modify plan during device generation. Wait for job to complete.")
-                return redirect(plan.get_absolute_url())
-        return super().dispatch(request, *args, **kwargs)
+        plans = models.TopologyPlan.objects
+        plan = get_object_or_404(plans.select_for_update() if lock else plans.all(), pk=plan_id)
+        if _generation_is_busy(plan):
+            messages.error(request, "Cannot modify plan during device generation. Wait for job to complete.")
+            return redirect(plan.get_absolute_url())
+        return None
 
 
 class PlanServerConnectionEditView(_ConnectionPlanGuard, generic.ObjectEditView):
