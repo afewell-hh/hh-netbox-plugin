@@ -108,7 +108,13 @@ class DirectGenerateOptOutTests(PhysicalChecks, TestCase):
             self.assertIn(response.url, (self.plan.get_absolute_url(), self.url))
             self.assertEqual(successes, [])
             self.assertEqual(len(errors), 1)
-            self.assertRegex(errors[0], 'cannot be verified' if held else r'(?i)\b(?:re)?calculate\b')
+            if held:
+                self.assertIn('Stored rack-local evidence cannot be verified', errors[0])
+            else:
+                # A generic calculation error or an unrelated preflight failure
+                # cannot stand in for refusing stale saved quantities.
+                self.assertIn('Saved switch quantities do not match the current design.', errors[0])
+                self.assertIn('Run Calculate design before generating devices.', errors[0])
             self.assertEqual(writes, [])
             registered.assert_not_called()
             self.assertEqual(callbacks, [])
