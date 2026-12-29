@@ -3,10 +3,13 @@ from dcim.models import InterfaceTemplate
 from django.db import transaction
 from django.test import TestCase
 
+from netbox_hedgehog.models.topology_planning import GenerationState
 from netbox_hedgehog.services.rack_calculation import resolve_rack_plan
 from netbox_hedgehog.utils.topology_calculations import update_plan_calculations
 
 from . import test_rack_local_boundaries as boundary
+from . import test_rack_local_drafts as drafts
+from . import test_rack_local_lifecycle as lifecycle
 from . import test_rack_local_physical as physical
 from .test_rack_local_contract import FRONTEND, HOSTS, LOCAL, MGMT_UPLINKS
 from .test_rack_local_lifecycle import _url
@@ -159,3 +162,118 @@ class RackResolutionTests(TestCase):
         response = self.client.post(_url(plan, 'recalculate'), follow=True)
         self.assertContains(response, notice)
         self.assertEqual(boundary._state(), before)
+
+
+class RackOperatorDisplayTests(TestCase):
+    """Rendered saved quantities and generation history are separate from a live proposal."""
+
+    setUp = lifecycle.RackLocalLifecycleTests.setUp
+    _plan = lifecycle.RackLocalLifecycleTests._plan
+    _calculate = lifecycle.RackLocalLifecycleTests._calculate
+    _choose = drafts.RackDraftTests._choose
+    _read = boundary.RackPresentationTests._read
+    _preview = boundary.RackPresentationTests._preview
+
+    def _detail(self, plan):
+        return self._read(plan.get_absolute_url(), 'netbox_hedgehog/topologyplan.html')
+
+    def _switches(self, page):
+        table, = [t for t in boundary._nodes(page, 'table')
+                  if boundary._cells(t) and boundary._cells(t)[0][:2] == ('ID', 'Fabric Name')]
+        return table
+
+    def _check_saved(self, page, leaves, minimum):
+        table = self._switches(page)
+        header, *rows = boundary._cells(table)
+        self.assertEqual({row[0]: (row[-3], row[-1]) for row in rows}, {
+            'l': (leaves, leaves), 'm': (minimum, '2'), 'a': ('1', '1'), 'f': ('1', '2'),
+        })
+        self.assertEqual(header[-3:], ('Saved calculation', 'Override', 'Effective (saved inputs)'))
+        caption, = boundary._nodes(table, 'caption')
+        self.assertIn('Saved quantities may be out of date', boundary._text(caption))
+        self.assertIn('Calculate design', boundary._text(caption))
+
+    def test_failed_recalculation_keeps_prior_counts_labelled_after_relogin(self):
+        plan = self._plan('R2', local=True)
+        self._calculate(plan, 3)
+        # Four hosts at 3+1 need two leaves, but the first cannot serve three ports.
+        physical._write(plan.server_classes.get(), quantity=4)
+        physical._ports(plan, 'l', 'oob', [1, 2])
+        before = boundary._state()
+        notice = 'rack-00 needs 3 management ports on l/oob. Only 2 are available.'
+        failed = self.client.post(_url(plan, 'recalculate'), follow=True)
+        self.assertContains(failed, notice)
+        self.assertEqual(boundary._state(), before)
+        self.client.logout()
+        self.client.force_login(self.user)
+        page = self._detail(plan)
+        self.assertNotIn(notice, boundary._text(page))  # No transient POST message left.
+        self.assertIn(notice, boundary._text(self._preview(plan)))
+        self._check_saved(page, '3', '2')
+
+    def test_corrected_preview_precedes_saving_fresh_quantities(self):
+        plan = self._plan('R2', local=True)
+        self._calculate(plan, 3)
+        physical._write(plan.server_classes.get(), quantity=4)
+        physical._ports(plan, 'l', 'oob', [1, 2])
+        self.assertContains(self.client.post(_url(plan, 'recalculate'), follow=True),
+                            'rack-00 needs 3 management ports')
+        physical._ports(plan, 'l', 'oob', [1, 2, 3])
+        preview = self._preview(plan)
+        self.assertNotIn('rack-00 needs', boundary._text(preview))
+        self.assertIn(('l', '2', '—', '2'), boundary._cells(preview))
+        self.assertIn(('Cables', '14'), boundary._cells(preview))
+        self.assertEqual(physical._switch(plan, 'l').calculated_quantity, 3)
+        self._calculate(plan, 2)
+        page = self._detail(plan)
+        self.assertNotIn('rack-00 needs', boundary._text(page))
+        self._check_saved(page, '2', '1')
+
+    def test_never_generated_draft_can_report_absence(self):
+        plan = self._plan('R2', local=True)
+        page = boundary._text(self._preview(plan))
+        self.assertIn('No previous generation detected', page)
+        self.assertNotIn('Sync unknown', page)
+        self.assertNotIn('Previous pooled generation', page)
+
+    def test_private_attempt_without_state_cannot_report_absence(self):
+        from .test_rack_local_storage import _attempt
+
+        plan = self._plan('R2', local=True)
+        _attempt(plan)
+        self.assertFalse(GenerationState.objects.filter(plan=plan).exists())
+        for page in (self._detail(plan), self._preview(plan)):
+            text = boundary._text(page)
+            self.assertNotIn('No previous generation detected', text)
+            self.assertIn('Sync unknown', text)
+            self.assertNotIn('Previous pooled generation', text)
+            self.assertFalse(list(boundary._generate_buttons(page, _url(plan, 'generate'))))
+
+    def test_pooled_success_after_opt_in(self):
+        plan = self._plan('R2', local=False)
+        self._calculate(plan, 2)
+        table = self._switches(self._detail(plan))
+        self.assertEqual(boundary._cells(table)[0][-3:], ('Calculated', 'Override', 'Effective'))
+        self.assertNotIn('Saved quantities may be out of date', boundary._text(table))
+        self.assertRedirects(self.client.post(_url(plan, 'generate')), plan.get_absolute_url(),
+                             fetch_redirect_response=False)
+        states = GenerationState.objects.filter(plan=plan)
+        self.assertEqual(states.get().status, 'generated')
+        self._choose(plan, lifecycle.LOCAL)
+        for page in (self._detail(plan), self._preview(plan)):
+            text = boundary._text(page)
+            self.assertIn('Previous pooled generation', text)
+            self.assertNotIn('No previous generation detected', text)
+            self.assertNotIn('Sync unknown', text)
+
+    def test_state_timestamp_is_not_evidence_of_a_successful_build(self):
+        plan = self._plan('R2', local=True)
+        state = GenerationState.objects.create(plan=plan, snapshot={}, device_count=0, interface_count=0,
+                                               cable_count=0)
+        for status in ('generated', 'queued', 'in_progress', 'failed'):
+            with self.subTest(status=status):
+                GenerationState.objects.filter(pk=state.pk).update(status=status)
+                text = boundary._text(self._preview(plan))
+                self.assertIn('Sync unknown', text)
+                self.assertNotIn('No previous generation detected', text)
+                self.assertNotIn('Previous pooled generation', text)
