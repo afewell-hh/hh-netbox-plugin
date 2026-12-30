@@ -348,11 +348,31 @@ def _ensure_reference_data(case: dict, reference_mode: str, raw_module_type_attr
                 if obj is None:
                     raise
         for iface in item.get("interface_templates", []):
-            InterfaceTemplate.objects.get_or_create(
+            tpl, _ = InterfaceTemplate.objects.get_or_create(
                 device_type=obj,
                 name=iface["name"],
                 defaults={"type": iface.get("type", "other")},
             )
+            declared_type = iface.get("type")
+            # #829: get_or_create keeps a same-name template as-is, so a
+            # pre-existing template (e.g. migration 0009's SN5600 seed with
+            # 800gbase-x-qsfpdd) silently overrode the declared type. Surface the
+            # conflict instead of retyping or ignoring it. Only an explicitly
+            # declared type is compared; name-only entries keep prior behavior.
+            if declared_type and tpl.type != declared_type:
+                errors.append(
+                    {
+                        "severity": "error",
+                        "code": "interface_template_type_conflict",
+                        "path": f"reference_data.device_types[{rid}].interface_templates[{iface['name']}]",
+                        "message": (
+                            f"DeviceType '{obj.model}' already has interface template "
+                            f"'{iface['name']}' with type '{tpl.type}', but the case declares "
+                            f"'{declared_type}'. Existing templates are not retyped; "
+                            "reconcile the template or the case."
+                        ),
+                    }
+                )
         refs["device_types"][rid] = obj
 
     # DeviceTypeExtensions

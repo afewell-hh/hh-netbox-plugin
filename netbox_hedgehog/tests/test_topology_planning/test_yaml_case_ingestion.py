@@ -116,6 +116,72 @@ class YAMLCaseIngestionRedTestCase(TestCase):
         with self.assertRaises(Exception):
             ingest.apply_case(case, clean=False, prune=False, reference_mode="require")
 
+    def _port_case(self, case_id, ports, slug="osfp-sw-829", model="OSFP SW 829"):
+        case = self._minimal_case(case_id)
+        case["reference_data"] = {
+            "manufacturers": [{"id": "mfr", "name": "Mfr 829", "slug": "mfr-829"}],
+            "device_types": [
+                {
+                    "id": "sw",
+                    "manufacturer": "mfr",
+                    "model": model,
+                    "slug": slug,
+                    "interface_templates": [{"name": n, "type": t} for n, t in ports],
+                }
+            ],
+        }
+        return case
+
+    def _types(self, model):
+        from dcim.models import InterfaceTemplate
+
+        return dict(
+            InterfaceTemplate.objects.filter(device_type__model=model).values_list("name", "type")
+        )
+
+    def test_829_fresh_osfp_templates_keep_declared_type(self):
+        ingest = self._import_ingest()
+        ports = [("E1/1", "800gbase-x-osfp"), ("E1/2", "800gbase-x-osfp")]
+        ingest.apply_case(self._port_case("c829_fresh", ports))
+        self.assertEqual(self._types("OSFP SW 829"), dict(ports))
+
+    def test_829_one_conflicting_parent_is_rejected_with_counts_matching(self):
+        """One QSFP-DD parent among OSFP ports: counts match, identity must not."""
+        from dcim.models import DeviceType, InterfaceTemplate, Manufacturer
+
+        ingest = self._import_ingest()
+        mfr = Manufacturer.objects.create(name="Mfr 829", slug="mfr-829")
+        dt = DeviceType.objects.create(manufacturer=mfr, model="OSFP SW 829", slug="osfp-sw-829")
+        InterfaceTemplate.objects.create(device_type=dt, name="E1/1", type="800gbase-x-osfp")
+        InterfaceTemplate.objects.create(device_type=dt, name="E1/2", type="800gbase-x-qsfpdd")
+        ports = [("E1/1", "800gbase-x-osfp"), ("E1/2", "800gbase-x-osfp")]
+
+        with self.assertRaises(ingest.TestCaseValidationError) as ctx:
+            ingest.apply_case(self._port_case("c829_conflict", ports))
+
+        errors = ctx.exception.errors if hasattr(ctx.exception, "errors") else [str(ctx.exception)]
+        text = str(errors)
+        self.assertIn("interface_template_type_conflict", text)
+        self.assertIn("E1/2", text)
+        self.assertNotIn("E1/1]", text)  # matching OSFP parent is not flagged
+        # Existing operator data is not retyped.
+        self.assertEqual(self._types("OSFP SW 829")["E1/2"], "800gbase-x-qsfpdd")
+        self.assertEqual(self._types("OSFP SW 829")["E1/1"], "800gbase-x-osfp")
+
+    def test_829_matching_preexisting_osfp_and_valid_qsfpdd_control_accepted(self):
+        from dcim.models import DeviceType, InterfaceTemplate, Manufacturer
+
+        ingest = self._import_ingest()
+        mfr = Manufacturer.objects.create(name="Mfr 829", slug="mfr-829")
+        dt = DeviceType.objects.create(manufacturer=mfr, model="Mixed SW 829", slug="mixed-sw-829")
+        InterfaceTemplate.objects.create(device_type=dt, name="E1/1", type="800gbase-x-osfp")
+        InterfaceTemplate.objects.create(device_type=dt, name="E1/2", type="800gbase-x-qsfpdd")
+        ports = [("E1/1", "800gbase-x-osfp"), ("E1/2", "800gbase-x-qsfpdd")]
+
+        ingest.apply_case(self._port_case("c829_ok", ports, slug="mixed-sw-829", model="Mixed SW 829"))
+
+        self.assertEqual(self._types("Mixed SW 829"), dict(ports))
+
     def test_apply_case_persists_explicit_mesh_topology(self):
         ingest = self._import_ingest()
         case = self._minimal_case("mesh_case")
