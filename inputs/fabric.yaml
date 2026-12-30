@@ -1,0 +1,15 @@
+# TEST INPUT ONLY. Not HNP defaults, deployment settings or customer/workbook data.
+# Explicit context for synthetic CI wiring with implicit default fabric/domain.
+# 400 leaf ASNs cover the previously observed 175-device CI fixture.
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Fabric
+metadata:
+  name: default
+  namespace: default
+spec:
+  leafASNStart: 65101
+  leafASNEnd: 65500
+  domains:
+    default:
+      spineASN: 65000
+      gatewayASN: 65001

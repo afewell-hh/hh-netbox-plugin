@@ -1,0 +1,17 @@
+plan_id,cable_id,status,type,zone,a_device,a_interface,a_role,b_device,b_interface,b_role
+1,1,connected,,server,compute-001,scaleout-nic-0-port-0,server,scaleout-plane-a-leaf-01,E1/1/1,leaf
+1,2,connected,,server,compute-001,scaleout-nic-0-port-1,server,scaleout-plane-b-leaf-01,E1/1/1,leaf
+1,3,connected,,server,compute-001,scaleout-nic-4-port-0,server,scaleout-plane-a-leaf-01,E1/1/2,leaf
+1,4,connected,,server,compute-001,scaleout-nic-4-port-1,server,scaleout-plane-b-leaf-01,E1/1/2,leaf
+1,5,connected,,server,compute-002,scaleout-nic-0-port-0,server,scaleout-plane-a-leaf-01,E1/2/1,leaf
+1,6,connected,,server,compute-002,scaleout-nic-0-port-1,server,scaleout-plane-b-leaf-01,E1/2/1,leaf
+1,7,connected,,server,compute-002,scaleout-nic-4-port-0,server,scaleout-plane-a-leaf-01,E1/2/2,leaf
+1,8,connected,,server,compute-002,scaleout-nic-4-port-1,server,scaleout-plane-b-leaf-01,E1/2/2,leaf
+1,9,connected,,,scaleout-plane-a-leaf-01,E1/33/1,leaf,scaleout-plane-a-spine-01,E1/1/1,spine
+1,10,connected,,,scaleout-plane-a-leaf-01,E1/33/2,leaf,scaleout-plane-a-spine-01,E1/1/2,spine
+1,11,connected,,,scaleout-plane-a-leaf-01,E1/49/1,leaf,scaleout-plane-a-spine-02,E1/1/1,spine
+1,12,connected,,,scaleout-plane-a-leaf-01,E1/49/2,leaf,scaleout-plane-a-spine-02,E1/1/2,spine
+1,13,connected,,,scaleout-plane-b-leaf-01,E1/33/1,leaf,scaleout-plane-b-spine-01,E1/1/1,spine
+1,14,connected,,,scaleout-plane-b-leaf-01,E1/33/2,leaf,scaleout-plane-b-spine-01,E1/1/2,spine
+1,15,connected,,,scaleout-plane-b-leaf-01,E1/49/1,leaf,scaleout-plane-b-spine-02,E1/1/1,spine
+1,16,connected,,,scaleout-plane-b-leaf-01,E1/49/2,leaf,scaleout-plane-b-spine-02,E1/1/2,spine

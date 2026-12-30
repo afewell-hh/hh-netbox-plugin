@@ -1,0 +1,174 @@
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Fabric
+metadata:
+  name: default
+  namespace: default
+spec:
+  leafASNStart: 65101
+  leafASNEnd: 65500
+  domains:
+    default:
+      spineASN: 65000
+      gatewayASN: 65001
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: VLANNamespace
+metadata:
+  name: default
+  namespace: default
+spec:
+  ranges:
+  - from: 1000
+    to: 2999
+---
+apiVersion: vpc.githedgehog.com/v1beta1
+kind: IPv4Namespace
+metadata:
+  name: default
+  namespace: default
+spec:
+  subnets:
+  - 10.0.0.0/16
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Switch
+metadata:
+  name: scaleout-plane-b-leaf-01
+  namespace: default
+spec:
+  role: server-leaf
+  profile: nvidia-sn5600
+  boot:
+    mac: 02:98:46:5d:ab:66
+  portBreakouts:
+    E1/1: 2x400G
+    E1/2: 2x400G
+    E1/33: 2x400G
+    E1/49: 2x400G
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Switch
+metadata:
+  name: scaleout-plane-b-spine-01
+  namespace: default
+spec:
+  role: spine
+  profile: nvidia-sn5600
+  boot:
+    mac: 02:71:6a:9a:2f:49
+  portBreakouts:
+    E1/1: 2x400G
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Switch
+metadata:
+  name: scaleout-plane-b-spine-02
+  namespace: default
+spec:
+  role: spine
+  profile: nvidia-sn5600
+  boot:
+    mac: 02:bc:3f:c0:81:b8
+  portBreakouts:
+    E1/1: 2x400G
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Server
+metadata:
+  name: compute-001
+  namespace: default
+spec: {}
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Server
+metadata:
+  name: compute-002
+  namespace: default
+spec: {}
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Connection
+metadata:
+  name: compute-001-scaleout-nic-0-port-1--unbundled-904ac2a295a4e802
+  namespace: default
+spec:
+  unbundled:
+    link:
+      server:
+        port: compute-001/scaleout-nic-0-port-1
+      switch:
+        port: scaleout-plane-b-leaf-01/E1/1/1
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Connection
+metadata:
+  name: compute-001-scaleout-nic-4-port-1--unbundled-8e3af7aa88dd9b27
+  namespace: default
+spec:
+  unbundled:
+    link:
+      server:
+        port: compute-001/scaleout-nic-4-port-1
+      switch:
+        port: scaleout-plane-b-leaf-01/E1/1/2
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Connection
+metadata:
+  name: compute-002-scaleout-nic-0-port-1--unbundled-8ba21f0713bf3efa
+  namespace: default
+spec:
+  unbundled:
+    link:
+      server:
+        port: compute-002/scaleout-nic-0-port-1
+      switch:
+        port: scaleout-plane-b-leaf-01/E1/2/1
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Connection
+metadata:
+  name: compute-002-scaleout-nic-4-port-1--unbundled-151f7c768d5fdc25
+  namespace: default
+spec:
+  unbundled:
+    link:
+      server:
+        port: compute-002/scaleout-nic-4-port-1
+      switch:
+        port: scaleout-plane-b-leaf-01/E1/2/2
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Connection
+metadata:
+  name: scaleout-plane-b-spine-01-fabric-scaleout-plane-b-leaf-01
+  namespace: default
+spec:
+  fabric:
+    links:
+    - leaf:
+        port: scaleout-plane-b-leaf-01/E1/33/1
+      spine:
+        port: scaleout-plane-b-spine-01/E1/1/1
+    - leaf:
+        port: scaleout-plane-b-leaf-01/E1/33/2
+      spine:
+        port: scaleout-plane-b-spine-01/E1/1/2
+---
+apiVersion: wiring.githedgehog.com/v1beta1
+kind: Connection
+metadata:
+  name: scaleout-plane-b-spine-02-fabric-scaleout-plane-b-leaf-01
+  namespace: default
+spec:
+  fabric:
+    links:
+    - leaf:
+        port: scaleout-plane-b-leaf-01/E1/49/1
+      spine:
+        port: scaleout-plane-b-spine-02/E1/1/1
+    - leaf:
+        port: scaleout-plane-b-leaf-01/E1/49/2
+      spine:
+        port: scaleout-plane-b-spine-02/E1/1/2

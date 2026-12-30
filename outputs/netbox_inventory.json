@@ -1,0 +1,5573 @@
+{
+  "cables": [
+    {
+      "a_terminations": [
+        {
+          "device_id": 7,
+          "device_name": "compute-001",
+          "id": 385,
+          "name": "scaleout-nic-0-port-0",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 1,
+          "device_name": "scaleout-plane-a-leaf-01",
+          "id": 389,
+          "name": "E1/1/1",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_conn_type": "unbundled",
+        "hedgehog_connection_id": "rail-1-plane-a",
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server"
+      },
+      "id": 1,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 7,
+          "device_name": "compute-001",
+          "id": 386,
+          "name": "scaleout-nic-0-port-1",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 4,
+          "device_name": "scaleout-plane-b-leaf-01",
+          "id": 390,
+          "name": "E1/1/1",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_conn_type": "unbundled",
+        "hedgehog_connection_id": "rail-1-plane-b",
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server"
+      },
+      "id": 2,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 7,
+          "device_name": "compute-001",
+          "id": 387,
+          "name": "scaleout-nic-4-port-0",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 1,
+          "device_name": "scaleout-plane-a-leaf-01",
+          "id": 391,
+          "name": "E1/1/2",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_conn_type": "unbundled",
+        "hedgehog_connection_id": "rail-5-plane-a",
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server"
+      },
+      "id": 3,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 7,
+          "device_name": "compute-001",
+          "id": 388,
+          "name": "scaleout-nic-4-port-1",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 4,
+          "device_name": "scaleout-plane-b-leaf-01",
+          "id": 392,
+          "name": "E1/1/2",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_conn_type": "unbundled",
+        "hedgehog_connection_id": "rail-5-plane-b",
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server"
+      },
+      "id": 4,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 8,
+          "device_name": "compute-002",
+          "id": 393,
+          "name": "scaleout-nic-0-port-0",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 1,
+          "device_name": "scaleout-plane-a-leaf-01",
+          "id": 397,
+          "name": "E1/2/1",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_conn_type": "unbundled",
+        "hedgehog_connection_id": "rail-1-plane-a",
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server"
+      },
+      "id": 5,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 8,
+          "device_name": "compute-002",
+          "id": 394,
+          "name": "scaleout-nic-0-port-1",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 4,
+          "device_name": "scaleout-plane-b-leaf-01",
+          "id": 398,
+          "name": "E1/2/1",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_conn_type": "unbundled",
+        "hedgehog_connection_id": "rail-1-plane-b",
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server"
+      },
+      "id": 6,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 8,
+          "device_name": "compute-002",
+          "id": 395,
+          "name": "scaleout-nic-4-port-0",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 1,
+          "device_name": "scaleout-plane-a-leaf-01",
+          "id": 399,
+          "name": "E1/2/2",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_conn_type": "unbundled",
+        "hedgehog_connection_id": "rail-5-plane-a",
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server"
+      },
+      "id": 7,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 8,
+          "device_name": "compute-002",
+          "id": 396,
+          "name": "scaleout-nic-4-port-1",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 4,
+          "device_name": "scaleout-plane-b-leaf-01",
+          "id": 400,
+          "name": "E1/2/2",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_conn_type": "unbundled",
+        "hedgehog_connection_id": "rail-5-plane-b",
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server"
+      },
+      "id": 8,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 1,
+          "device_name": "scaleout-plane-a-leaf-01",
+          "id": 401,
+          "name": "E1/33/1",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 2,
+          "device_name": "scaleout-plane-a-spine-01",
+          "id": 402,
+          "name": "E1/1/1",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "id": 9,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 1,
+          "device_name": "scaleout-plane-a-leaf-01",
+          "id": 403,
+          "name": "E1/33/2",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 2,
+          "device_name": "scaleout-plane-a-spine-01",
+          "id": 404,
+          "name": "E1/1/2",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "id": 10,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 1,
+          "device_name": "scaleout-plane-a-leaf-01",
+          "id": 405,
+          "name": "E1/49/1",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 3,
+          "device_name": "scaleout-plane-a-spine-02",
+          "id": 406,
+          "name": "E1/1/1",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "id": 11,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 1,
+          "device_name": "scaleout-plane-a-leaf-01",
+          "id": 407,
+          "name": "E1/49/2",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 3,
+          "device_name": "scaleout-plane-a-spine-02",
+          "id": 408,
+          "name": "E1/1/2",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "id": 12,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 4,
+          "device_name": "scaleout-plane-b-leaf-01",
+          "id": 409,
+          "name": "E1/33/1",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 5,
+          "device_name": "scaleout-plane-b-spine-01",
+          "id": 410,
+          "name": "E1/1/1",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "id": 13,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 4,
+          "device_name": "scaleout-plane-b-leaf-01",
+          "id": 411,
+          "name": "E1/33/2",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 5,
+          "device_name": "scaleout-plane-b-spine-01",
+          "id": 412,
+          "name": "E1/1/2",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "id": 14,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 4,
+          "device_name": "scaleout-plane-b-leaf-01",
+          "id": 413,
+          "name": "E1/49/1",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 6,
+          "device_name": "scaleout-plane-b-spine-02",
+          "id": 414,
+          "name": "E1/1/1",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "id": 15,
+      "status": "connected",
+      "type": null
+    },
+    {
+      "a_terminations": [
+        {
+          "device_id": 4,
+          "device_name": "scaleout-plane-b-leaf-01",
+          "id": 415,
+          "name": "E1/49/2",
+          "object_type": "Interface"
+        }
+      ],
+      "b_terminations": [
+        {
+          "device_id": 6,
+          "device_name": "scaleout-plane-b-spine-02",
+          "id": 416,
+          "name": "E1/1/2",
+          "object_type": "Interface"
+        }
+      ],
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "id": 16,
+      "status": "connected",
+      "type": null
+    }
+  ],
+  "devices": [
+    {
+      "custom_field_data": {
+        "hedgehog_class": "compute",
+        "hedgehog_plan_id": "1"
+      },
+      "device_type": "HGX B300 teaching slice",
+      "face": null,
+      "id": 7,
+      "manufacturer": "Teaching synthetic",
+      "name": "compute-001",
+      "position": null,
+      "rack": null,
+      "role": "server",
+      "site": "hedgehog",
+      "status": "planned",
+      "tags": [
+        "hedgehog-generated"
+      ]
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_class": "compute",
+        "hedgehog_plan_id": "1"
+      },
+      "device_type": "HGX B300 teaching slice",
+      "face": null,
+      "id": 8,
+      "manufacturer": "Teaching synthetic",
+      "name": "compute-002",
+      "position": null,
+      "rack": null,
+      "role": "server",
+      "site": "hedgehog",
+      "status": "planned",
+      "tags": [
+        "hedgehog-generated"
+      ]
+    },
+    {
+      "custom_field_data": {
+        "boot_mac": "02:56:cc:dc:60:22",
+        "hedgehog_class": "scaleout-plane-a-leaf",
+        "hedgehog_fabric": "scaleout-plane-a",
+        "hedgehog_fabric_class": "managed",
+        "hedgehog_plan_id": "1",
+        "hedgehog_role": "server-leaf"
+      },
+      "device_type": "SN5600",
+      "face": null,
+      "id": 1,
+      "manufacturer": "NVIDIA",
+      "name": "scaleout-plane-a-leaf-01",
+      "position": null,
+      "rack": null,
+      "role": "leaf",
+      "site": "hedgehog",
+      "status": "planned",
+      "tags": [
+        "hedgehog-generated"
+      ]
+    },
+    {
+      "custom_field_data": {
+        "boot_mac": "02:aa:70:d1:9c:f1",
+        "hedgehog_class": "scaleout-plane-a-spine",
+        "hedgehog_fabric": "scaleout-plane-a",
+        "hedgehog_fabric_class": "managed",
+        "hedgehog_plan_id": "1",
+        "hedgehog_role": "spine"
+      },
+      "device_type": "SN5600",
+      "face": null,
+      "id": 2,
+      "manufacturer": "NVIDIA",
+      "name": "scaleout-plane-a-spine-01",
+      "position": null,
+      "rack": null,
+      "role": "spine",
+      "site": "hedgehog",
+      "status": "planned",
+      "tags": [
+        "hedgehog-generated"
+      ]
+    },
+    {
+      "custom_field_data": {
+        "boot_mac": "02:81:1e:11:19:b3",
+        "hedgehog_class": "scaleout-plane-a-spine",
+        "hedgehog_fabric": "scaleout-plane-a",
+        "hedgehog_fabric_class": "managed",
+        "hedgehog_plan_id": "1",
+        "hedgehog_role": "spine"
+      },
+      "device_type": "SN5600",
+      "face": null,
+      "id": 3,
+      "manufacturer": "NVIDIA",
+      "name": "scaleout-plane-a-spine-02",
+      "position": null,
+      "rack": null,
+      "role": "spine",
+      "site": "hedgehog",
+      "status": "planned",
+      "tags": [
+        "hedgehog-generated"
+      ]
+    },
+    {
+      "custom_field_data": {
+        "boot_mac": "02:98:46:5d:ab:66",
+        "hedgehog_class": "scaleout-plane-b-leaf",
+        "hedgehog_fabric": "scaleout-plane-b",
+        "hedgehog_fabric_class": "managed",
+        "hedgehog_plan_id": "1",
+        "hedgehog_role": "server-leaf"
+      },
+      "device_type": "SN5600",
+      "face": null,
+      "id": 4,
+      "manufacturer": "NVIDIA",
+      "name": "scaleout-plane-b-leaf-01",
+      "position": null,
+      "rack": null,
+      "role": "leaf",
+      "site": "hedgehog",
+      "status": "planned",
+      "tags": [
+        "hedgehog-generated"
+      ]
+    },
+    {
+      "custom_field_data": {
+        "boot_mac": "02:71:6a:9a:2f:49",
+        "hedgehog_class": "scaleout-plane-b-spine",
+        "hedgehog_fabric": "scaleout-plane-b",
+        "hedgehog_fabric_class": "managed",
+        "hedgehog_plan_id": "1",
+        "hedgehog_role": "spine"
+      },
+      "device_type": "SN5600",
+      "face": null,
+      "id": 5,
+      "manufacturer": "NVIDIA",
+      "name": "scaleout-plane-b-spine-01",
+      "position": null,
+      "rack": null,
+      "role": "spine",
+      "site": "hedgehog",
+      "status": "planned",
+      "tags": [
+        "hedgehog-generated"
+      ]
+    },
+    {
+      "custom_field_data": {
+        "boot_mac": "02:bc:3f:c0:81:b8",
+        "hedgehog_class": "scaleout-plane-b-spine",
+        "hedgehog_fabric": "scaleout-plane-b",
+        "hedgehog_fabric_class": "managed",
+        "hedgehog_plan_id": "1",
+        "hedgehog_role": "spine"
+      },
+      "device_type": "SN5600",
+      "face": null,
+      "id": 6,
+      "manufacturer": "NVIDIA",
+      "name": "scaleout-plane-b-spine-02",
+      "position": null,
+      "rack": null,
+      "role": "spine",
+      "site": "hedgehog",
+      "status": "planned",
+      "tags": [
+        "hedgehog-generated"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "custom_field_data": {},
+      "device_id": 7,
+      "device_name": "compute-001",
+      "enabled": true,
+      "id": 385,
+      "module_id": 1,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "name": "scaleout-nic-0-port-0",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 7,
+      "device_name": "compute-001",
+      "enabled": true,
+      "id": 386,
+      "module_id": 1,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "name": "scaleout-nic-0-port-1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 7,
+      "device_name": "compute-001",
+      "enabled": true,
+      "id": 387,
+      "module_id": 2,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "name": "scaleout-nic-4-port-0",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 7,
+      "device_name": "compute-001",
+      "enabled": true,
+      "id": 388,
+      "module_id": 2,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "name": "scaleout-nic-4-port-1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 8,
+      "device_name": "compute-002",
+      "enabled": true,
+      "id": 393,
+      "module_id": 7,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "name": "scaleout-nic-0-port-0",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 8,
+      "device_name": "compute-002",
+      "enabled": true,
+      "id": 394,
+      "module_id": 7,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "name": "scaleout-nic-0-port-1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 8,
+      "device_name": "compute-002",
+      "enabled": true,
+      "id": 395,
+      "module_id": 8,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "name": "scaleout-nic-4-port-0",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 8,
+      "device_name": "compute-002",
+      "enabled": true,
+      "id": 396,
+      "module_id": 8,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "name": "scaleout-nic-4-port-1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 1,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server-400"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 389,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server-400"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 391,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 2,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/2",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 2,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server-400"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 397,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/2/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 2,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server-400"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 399,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/2/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 3,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/3",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 4,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/4",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 5,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/5",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 6,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/6",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 7,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/7",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 8,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/8",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 9,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/9",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 10,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/10",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 11,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/11",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 12,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/12",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 13,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/13",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 14,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/14",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 15,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/15",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 16,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/16",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 17,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/17",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 18,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/18",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 19,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/19",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 20,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/20",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 21,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/21",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 22,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/22",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 23,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/23",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 24,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/24",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 25,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/25",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 26,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/26",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 27,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/27",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 28,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/28",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 29,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/29",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 30,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/30",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 31,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/31",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 32,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/32",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 33,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/33",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 33,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "uplink-400"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 401,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/33/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 33,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "uplink-400"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 403,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/33/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 34,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/34",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 35,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/35",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 36,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/36",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 37,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/37",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 38,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/38",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 39,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/39",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 40,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/40",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 41,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/41",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 42,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/42",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 43,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/43",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 44,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/44",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 45,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/45",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 46,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/46",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 47,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/47",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 48,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/48",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 49,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/49",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 49,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "uplink-400"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 405,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/49/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 49,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "uplink-400"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 407,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/49/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 50,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/50",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 51,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/51",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 52,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/52",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 53,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/53",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 54,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/54",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 55,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/55",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 56,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/56",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 57,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/57",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 58,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/58",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 59,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/59",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 60,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/60",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 61,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/61",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 62,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/62",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 63,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/63",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "enabled": true,
+      "id": 64,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/64",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 65,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "fabric-400"
+      },
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 402,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "fabric-400"
+      },
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 404,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 66,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/2",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 67,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/3",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 68,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/4",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 69,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/5",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 70,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/6",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 71,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/7",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 72,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/8",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 73,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/9",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 74,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/10",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 75,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/11",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 76,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/12",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 77,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/13",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 78,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/14",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 79,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/15",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 80,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/16",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 81,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/17",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 82,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/18",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 83,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/19",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 84,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/20",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 85,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/21",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 86,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/22",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 87,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/23",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 88,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/24",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 89,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/25",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 90,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/26",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 91,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/27",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 92,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/28",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 93,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/29",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 94,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/30",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 95,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/31",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 96,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/32",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 97,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/33",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 98,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/34",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 99,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/35",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 100,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/36",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 101,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/37",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 102,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/38",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 103,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/39",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 104,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/40",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 105,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/41",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 106,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/42",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 107,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/43",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 108,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/44",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 109,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/45",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 110,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/46",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 111,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/47",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 112,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/48",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 113,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/49",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 114,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/50",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 115,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/51",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 116,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/52",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 117,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/53",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 118,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/54",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 119,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/55",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 120,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/56",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 121,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/57",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 122,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/58",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 123,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/59",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 124,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/60",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 125,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/61",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 126,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/62",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 127,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/63",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "enabled": true,
+      "id": 128,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/64",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 129,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "fabric-400"
+      },
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 406,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "fabric-400"
+      },
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 408,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 130,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/2",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 131,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/3",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 132,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/4",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 133,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/5",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 134,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/6",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 135,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/7",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 136,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/8",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 137,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/9",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 138,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/10",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 139,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/11",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 140,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/12",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 141,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/13",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 142,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/14",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 143,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/15",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 144,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/16",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 145,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/17",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 146,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/18",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 147,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/19",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 148,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/20",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 149,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/21",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 150,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/22",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 151,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/23",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 152,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/24",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 153,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/25",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 154,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/26",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 155,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/27",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 156,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/28",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 157,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/29",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 158,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/30",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 159,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/31",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 160,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/32",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 161,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/33",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 162,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/34",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 163,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/35",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 164,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/36",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 165,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/37",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 166,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/38",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 167,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/39",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 168,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/40",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 169,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/41",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 170,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/42",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 171,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/43",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 172,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/44",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 173,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/45",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 174,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/46",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 175,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/47",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 176,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/48",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 177,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/49",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 178,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/50",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 179,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/51",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 180,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/52",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 181,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/53",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 182,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/54",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 183,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/55",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 184,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/56",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 185,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/57",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 186,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/58",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 187,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/59",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 188,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/60",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 189,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/61",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 190,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/62",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 191,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/63",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "enabled": true,
+      "id": 192,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/64",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 193,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server-400"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 390,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server-400"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 392,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 194,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/2",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 2,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server-400"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 398,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/2/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 2,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "server-400"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 400,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/2/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 195,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/3",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 196,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/4",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 197,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/5",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 198,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/6",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 199,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/7",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 200,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/8",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 201,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/9",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 202,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/10",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 203,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/11",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 204,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/12",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 205,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/13",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 206,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/14",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 207,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/15",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 208,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/16",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 209,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/17",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 210,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/18",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 211,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/19",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 212,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/20",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 213,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/21",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 214,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/22",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 215,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/23",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 216,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/24",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 217,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/25",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 218,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/26",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 219,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/27",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 220,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/28",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 221,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/29",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 222,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/30",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 223,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/31",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 224,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/32",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 225,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/33",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 33,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "uplink-400"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 409,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/33/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 33,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "uplink-400"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 411,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/33/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 226,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/34",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 227,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/35",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 228,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/36",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 229,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/37",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 230,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/38",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 231,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/39",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 232,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/40",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 233,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/41",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 234,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/42",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 235,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/43",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 236,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/44",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 237,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/45",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 238,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/46",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 239,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/47",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 240,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/48",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 241,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/49",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 49,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "uplink-400"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 413,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/49/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 49,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "uplink-400"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 415,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/49/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 242,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/50",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 243,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/51",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 244,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/52",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 245,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/53",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 246,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/54",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 247,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/55",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 248,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/56",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 249,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/57",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 250,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/58",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 251,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/59",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 252,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/60",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 253,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/61",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 254,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/62",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 255,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/63",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "enabled": true,
+      "id": 256,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/64",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 257,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "fabric-400"
+      },
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 410,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "fabric-400"
+      },
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 412,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 258,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/2",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 259,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/3",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 260,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/4",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 261,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/5",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 262,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/6",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 263,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/7",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 264,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/8",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 265,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/9",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 266,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/10",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 267,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/11",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 268,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/12",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 269,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/13",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 270,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/14",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 271,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/15",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 272,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/16",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 273,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/17",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 274,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/18",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 275,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/19",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 276,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/20",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 277,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/21",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 278,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/22",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 279,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/23",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 280,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/24",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 281,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/25",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 282,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/26",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 283,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/27",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 284,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/28",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 285,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/29",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 286,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/30",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 287,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/31",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 288,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/32",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 289,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/33",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 290,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/34",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 291,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/35",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 292,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/36",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 293,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/37",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 294,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/38",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 295,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/39",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 296,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/40",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 297,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/41",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 298,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/42",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 299,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/43",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 300,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/44",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 301,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/45",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 302,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/46",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 303,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/47",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 304,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/48",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 305,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/49",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 306,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/50",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 307,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/51",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 308,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/52",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 309,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/53",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 310,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/54",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 311,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/55",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 312,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/56",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 313,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/57",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 314,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/58",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 315,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/59",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 316,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/60",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 317,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/61",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 318,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/62",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 319,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/63",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "enabled": true,
+      "id": 320,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/64",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 321,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 1,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "fabric-400"
+      },
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 414,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/1",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {
+        "hedgehog_breakout_index": 2,
+        "hedgehog_physical_port": 1,
+        "hedgehog_plan_id": "1",
+        "hedgehog_zone": "fabric-400"
+      },
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 416,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/1/2",
+      "type": "400gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 322,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/2",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 323,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/3",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 324,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/4",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 325,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/5",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 326,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/6",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 327,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/7",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 328,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/8",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 329,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/9",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 330,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/10",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 331,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/11",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 332,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/12",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 333,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/13",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 334,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/14",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 335,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/15",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 336,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/16",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 337,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/17",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 338,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/18",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 339,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/19",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 340,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/20",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 341,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/21",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 342,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/22",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 343,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/23",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 344,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/24",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 345,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/25",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 346,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/26",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 347,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/27",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 348,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/28",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 349,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/29",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 350,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/30",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 351,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/31",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 352,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/32",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 353,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/33",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 354,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/34",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 355,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/35",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 356,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/36",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 357,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/37",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 358,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/38",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 359,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/39",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 360,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/40",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 361,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/41",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 362,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/42",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 363,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/43",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 364,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/44",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 365,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/45",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 366,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/46",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 367,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/47",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 368,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/48",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 369,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/49",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 370,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/50",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 371,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/51",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 372,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/52",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 373,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/53",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 374,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/54",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 375,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/55",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 376,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/56",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 377,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/57",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 378,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/58",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 379,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/59",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 380,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/60",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 381,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/61",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 382,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/62",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 383,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/63",
+      "type": "800gbase-x-qsfpdd"
+    },
+    {
+      "custom_field_data": {},
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "enabled": true,
+      "id": 384,
+      "module_id": null,
+      "module_type": "",
+      "name": "E1/64",
+      "type": "800gbase-x-qsfpdd"
+    }
+  ],
+  "metadata": {
+    "counts": {
+      "cables": 16,
+      "devices": 8,
+      "interfaces": 416,
+      "modules": 20
+    },
+    "generated_at": "2026-12-30T03:43:16.472102+00:00",
+    "plan_id": 1,
+    "plan_name": "HGX B300 teaching - rails 1 and 5 proof"
+  },
+  "modules": [
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 7,
+      "device_name": "compute-001",
+      "id": 1,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "serial": "compute-001-scaleout-nic-0",
+      "status": "active"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 7,
+      "device_name": "compute-001",
+      "id": 2,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "serial": "compute-001-scaleout-nic-4",
+      "status": "active"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 7,
+      "device_name": "compute-001",
+      "id": 4,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "compute-001-scaleout-nic-0-cage-0",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 7,
+      "device_name": "compute-001",
+      "id": 6,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "compute-001-scaleout-nic-4-cage-0",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 8,
+      "device_name": "compute-002",
+      "id": 7,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "serial": "compute-002-scaleout-nic-0",
+      "status": "active"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 8,
+      "device_name": "compute-002",
+      "id": 8,
+      "module_type": "Teaching CX8 single 800G OSFP two 400G logical ports",
+      "serial": "compute-002-scaleout-nic-4",
+      "status": "active"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 8,
+      "device_name": "compute-002",
+      "id": 10,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "compute-002-scaleout-nic-0-cage-0",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 8,
+      "device_name": "compute-002",
+      "id": 12,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "compute-002-scaleout-nic-4-cage-0",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "id": 3,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-a-leaf-01-E1/1",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "id": 9,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-a-leaf-01-E1/2",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "id": 13,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-a-leaf-01-E1/33",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 1,
+      "device_name": "scaleout-plane-a-leaf-01",
+      "id": 15,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-a-leaf-01-E1/49",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 2,
+      "device_name": "scaleout-plane-a-spine-01",
+      "id": 14,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-a-spine-01-E1/1",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 3,
+      "device_name": "scaleout-plane-a-spine-02",
+      "id": 16,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-a-spine-02-E1/1",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "id": 5,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-b-leaf-01-E1/1",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "id": 11,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-b-leaf-01-E1/2",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "id": 17,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-b-leaf-01-E1/33",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 4,
+      "device_name": "scaleout-plane-b-leaf-01",
+      "id": 19,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-b-leaf-01-E1/49",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 5,
+      "device_name": "scaleout-plane-b-spine-01",
+      "id": 18,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-b-spine-01-E1/1",
+      "status": "planned"
+    },
+    {
+      "asset_tag": null,
+      "custom_field_data": {
+        "hedgehog_plan_id": "1"
+      },
+      "device_id": 6,
+      "device_name": "scaleout-plane-b-spine-02",
+      "id": 20,
+      "module_type": "Teaching synthetic OSFP dual DR4 2x400G",
+      "serial": "scaleout-plane-b-spine-02-E1/1",
+      "status": "planned"
+    }
+  ]
+}

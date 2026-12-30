@@ -1,0 +1,313 @@
+{
+  "manifest_version": 1,
+  "stage": "P",
+  "release_tag": "release-2026-12-24-diet-topology.2",
+  "release_commit": "bed7d1261d7630b3590a602880d166eaf665aa5f",
+  "profile": {
+    "id": "nvidia-sn5600",
+    "version": "Fabric v0.148.2 embedded in hhfab v0.52.3",
+    "experimental": true,
+    "standalone_profile_sha256": null,
+    "hhfab_binary_sha256": "b0148fafebcee851107516982d127b36a346670f9dbe3fe75d7352a20bfd48dc"
+  },
+  "counts_declared": {
+    "servers": 2,
+    "devices": 8,
+    "links": 16,
+    "endpoints": 32,
+    "cages": 16
+  },
+  "negative_controls": [
+    {
+      "name": "rail 1/5 swap on compute-001",
+      "plane": "A",
+      "mutated_file": null,
+      "mutation": "in memory",
+      "expected_failed_check": "peer identity equality",
+      "observed_failed_check": "matches() in proof/check.py, producer log reports rejection",
+      "aggregate_counts_unchanged": true
+    },
+    {
+      "name": "rail 1/5 swap on compute-001",
+      "plane": "B",
+      "mutated_file": null,
+      "mutation": "in memory",
+      "expected_failed_check": "peer identity equality",
+      "observed_failed_check": "matches() in proof/check.py, producer log reports rejection",
+      "aggregate_counts_unchanged": true
+    }
+  ],
+  "gaps": [
+    "No teaching CSV or reversible teaching-name function in the original two-server scope. The handoff checklist lists a teaching CSV for Stage P.",
+    "No standalone profile digest or original per-export run ID and input digest chain. Custodian file hashes do not by themselves establish generation provenance."
+  ],
+  "distribution": "Public subset for inspection. Original ZIP held separately for private verification.",
+  "private_original": {
+    "name": "hgxb300-compatibility.zip",
+    "bytes": 49889,
+    "sha256": "2c5a12f52137b60107f8584fbab654c6cf945d6b954856ba4be696fc25a41f1b",
+    "entry_count": 37
+  },
+  "files": [
+    {
+      "path": "CONTEXT.md",
+      "bytes": 1278,
+      "sha256": "480e899d01d5dd2c14c38624aa435dd8b647dc1a2c9a94676fac147927c93001",
+      "role": "network context",
+      "included": true
+    },
+    {
+      "path": "README.md",
+      "bytes": 7026,
+      "sha256": "02a78672cd2a0995381161ed6e4304c8b9e1c8fc3e8149ac6914701b001f89d2",
+      "role": "readme",
+      "included": false
+    },
+    {
+      "path": "SHA256SUMS",
+      "bytes": 3156,
+      "sha256": "4221c0d6e802e2b066ba83bc60de7550fbd513ad5c44d91ddf40ae9909da8d1f",
+      "role": "original file checksums",
+      "included": false
+    },
+    {
+      "path": "catalog.log",
+      "bytes": 2251,
+      "sha256": "0206d44c698ecab317d3cbb952efbbab0c5c89fcfbdce6f74be834d6a8a09b67",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "inputs/catalog.json",
+      "bytes": 721,
+      "sha256": "9346e25ec084cde871ebe387b44ea40916ee1d2af400cf73e2f51a23d1b84683",
+      "role": "catalog assumptions",
+      "included": true
+    },
+    {
+      "path": "inputs/fabric.yaml",
+      "bytes": 454,
+      "sha256": "bc1c3a288323aab08ac712082d5a229bffd235925b3c43b98154ac66652d42a5",
+      "role": "validation context",
+      "included": true
+    },
+    {
+      "path": "inputs/hgxb300_teaching_proof.yaml",
+      "bytes": 8144,
+      "sha256": "e9f56c9d8d12444c0f9c16194c03ce75f10dd6e2311b358995c9e3b35717093d",
+      "role": "topology source",
+      "included": true
+    },
+    {
+      "path": "inputs/make_input.py",
+      "bytes": 3823,
+      "sha256": "4b851fcd3cf9c29ec80f36b1707ee50031f4568c150099ebe9b49b9564572d11",
+      "role": "input constructor",
+      "included": true
+    },
+    {
+      "path": "logs/check.log",
+      "bytes": 517,
+      "sha256": "a716e05a55908b69b945b178d405395a51fee45ca0195f93e3919e85382f2ff6",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "logs/csv.log",
+      "bytes": 398,
+      "sha256": "cb8ecfd87ab3d711ea7893209efd7c3db3687a495b56bcb23ff4b76322d1bb79",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "logs/export.log",
+      "bytes": 876,
+      "sha256": "9093c9ffcb1da0258a3bba088ed02a49fb79abb271adcd9be1910226317c5a0a",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "logs/generate.log",
+      "bytes": 997,
+      "sha256": "06a3b4b8bd1ce0c1302744e8e9611f091dc518403411ecc76ecad3dbe4017e97",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "logs/inventory.log",
+      "bytes": 471,
+      "sha256": "fe929c45312950fdb37092c7d6ece91db91369e6f548baae4e0c533d50f9c426",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "logs/native-a.log",
+      "bytes": 1024,
+      "sha256": "9205bbd771d646e266f19b2862fdc0d9c1fcc24d3ec213d84ed1698d99c94ec6",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "logs/native-b.log",
+      "bytes": 1024,
+      "sha256": "e7cf79d813ab52f81a3b7387913b60085bc899aac35747a62a7cf81081477808",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "logs/observe.log",
+      "bytes": 382,
+      "sha256": "e376141860ee48812581878630339f820392451167339a51dc824fb117f15da0",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "logs/prepare.log",
+      "bytes": 1250,
+      "sha256": "d17ce4a4dd47a85833dde5614d61e4e4e54a258c1781356c5ed2f3098a5959b9",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "logs/stopped.log",
+      "bytes": 43,
+      "sha256": "0d3cc6272560aa74dd9bace1b330d115b4acd3c72de1371bbf93e711d78a6b38",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "logs/versions.txt",
+      "bytes": 1720,
+      "sha256": "d3e0c6c0cb1b9647940a75a5d719bf40e35419940fcc07c976e88d0e80f2a764",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "migrate-configured.log",
+      "bytes": 17787,
+      "sha256": "d05cd240f8c45915f04ee79542457e6a2cdede382d5c1398291c3929ae2d0034",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "migrate.log",
+      "bytes": 568,
+      "sha256": "f8cdfcf186eb73c24148d8578a28c545a9ded3becce5dc282e9abf5d78d8058e",
+      "role": "validation or setup record",
+      "included": false
+    },
+    {
+      "path": "outputs/cage-readback.json",
+      "bytes": 5597,
+      "sha256": "77fc2c14ac4f6b44be242a8478d5b21fce7601a274622e41724353aeb58ee5ee",
+      "role": "supplemental cage readback",
+      "included": true
+    },
+    {
+      "path": "outputs/connectivity-map.csv",
+      "bytes": 1658,
+      "sha256": "073c2c03c10b2dc3589cb21127671943cf1920c1a23832ca79aea4d7520e6b5b",
+      "role": "canonical CSV",
+      "included": true
+    },
+    {
+      "path": "outputs/netbox_inventory.json",
+      "bytes": 135247,
+      "sha256": "2fe0ceb74874740ac53fab0c40324017132d13e23d670663bd00f5bc954060d1",
+      "role": "inventory JSON",
+      "included": true
+    },
+    {
+      "path": "outputs/plane-a.drawio",
+      "bytes": 27056,
+      "sha256": "e46c07f16218ad21301fe83d65e1268a12631fdcd9bd9618d1aa86192134d6f6",
+      "role": "Draw.io plane A",
+      "included": true
+    },
+    {
+      "path": "outputs/plane-b.drawio",
+      "bytes": 27056,
+      "sha256": "980a2ed512119b1fe7be3e9b8fd8db65c70fa823794a4ad4865f2533b862ba90",
+      "role": "Draw.io plane B",
+      "included": true
+    },
+    {
+      "path": "outputs/wiring-scaleout-plane-a.yaml",
+      "bytes": 3658,
+      "sha256": "966e7457ec6d0db3d6a436d726f9ad1d42c4e639c0be1ee700fa0e313443f271",
+      "role": "wiring plane A",
+      "included": true
+    },
+    {
+      "path": "outputs/wiring-scaleout-plane-b.yaml",
+      "bytes": 3658,
+      "sha256": "4548e66ab6132f5be033f761c7acc3c76e677c356363b94604447630036a44d6",
+      "role": "wiring plane B",
+      "included": true
+    },
+    {
+      "path": "proof/check.py",
+      "bytes": 6271,
+      "sha256": "07f6f7b0b253851330f99248e795422478c837c7caa2051a075454f6748725d7",
+      "role": "procedure or run metadata",
+      "included": true
+    },
+    {
+      "path": "proof/compose.yaml",
+      "bytes": 1126,
+      "sha256": "332fc30a95202e0b3b105590a96207a346ee36f20dd0dafe2219205d7d21d033",
+      "role": "procedure or run metadata",
+      "included": false
+    },
+    {
+      "path": "proof/generate.sh",
+      "bytes": 781,
+      "sha256": "e6165ccb873788e5fb3f177fb4a97f551332acc42923a9379edb43435ce8b914",
+      "role": "procedure or run metadata",
+      "included": false
+    },
+    {
+      "path": "proof/native.sh",
+      "bytes": 779,
+      "sha256": "89188296d696d696ebb34626e8746afe97fb3ed7c8602f09c0b9e6fea52f852c",
+      "role": "procedure or run metadata",
+      "included": false
+    },
+    {
+      "path": "proof/observe.py",
+      "bytes": 3155,
+      "sha256": "574f2f845dab1c1bcc03f3f253be759343e6bd6b53a268324402151ffbf8e71b",
+      "role": "procedure or run metadata",
+      "included": false
+    },
+    {
+      "path": "proof/plan-id.txt",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "role": "procedure or run metadata",
+      "included": false
+    },
+    {
+      "path": "proof/prepare.py",
+      "bytes": 3612,
+      "sha256": "c35baef3bce9318cadf55f2ff58bc4ed05436068bdd0ef6a92ec0cd46eaad477",
+      "role": "procedure or run metadata",
+      "included": false
+    },
+    {
+      "path": "proof/readback.sh",
+      "bytes": 755,
+      "sha256": "e3eb35405c04a2bebc4705f35a8bf4aa261b5bea84b1078dcc226fbd5d04bf41",
+      "role": "procedure or run metadata",
+      "included": false
+    },
+    {
+      "path": "proof/setup.sh",
+      "bytes": 1334,
+      "sha256": "0666da32c4c15eedb6b2ee02ec99bdff80bf3096afc700f014b19f6eaf8fa470",
+      "role": "procedure or run metadata",
+      "included": false
+    }
+  ],
+  "review_status": "Independent receipt and verification of the original ZIP pending. No full build."
+}

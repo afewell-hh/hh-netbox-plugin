@@ -1,0 +1,330 @@
+[
+  {
+    "device": "compute-001",
+    "slot": "scaleout-nic-0",
+    "nic_id": 1,
+    "bay": "cage-0",
+    "bay_id": 386,
+    "optic": 4,
+    "ports": [
+      {
+        "port": "scaleout-nic-0-port-0",
+        "id": 385,
+        "cable_id": 1,
+        "lane": 0
+      },
+      {
+        "port": "scaleout-nic-0-port-1",
+        "id": 386,
+        "cable_id": 2,
+        "lane": 1
+      }
+    ]
+  },
+  {
+    "device": "compute-001",
+    "slot": "scaleout-nic-4",
+    "nic_id": 2,
+    "bay": "cage-0",
+    "bay_id": 388,
+    "optic": 6,
+    "ports": [
+      {
+        "port": "scaleout-nic-4-port-0",
+        "id": 387,
+        "cable_id": 3,
+        "lane": 0
+      },
+      {
+        "port": "scaleout-nic-4-port-1",
+        "id": 388,
+        "cable_id": 4,
+        "lane": 1
+      }
+    ]
+  },
+  {
+    "device": "compute-002",
+    "slot": "scaleout-nic-0",
+    "nic_id": 7,
+    "bay": "cage-0",
+    "bay_id": 390,
+    "optic": 10,
+    "ports": [
+      {
+        "port": "scaleout-nic-0-port-0",
+        "id": 393,
+        "cable_id": 5,
+        "lane": 0
+      },
+      {
+        "port": "scaleout-nic-0-port-1",
+        "id": 394,
+        "cable_id": 6,
+        "lane": 1
+      }
+    ]
+  },
+  {
+    "device": "compute-002",
+    "slot": "scaleout-nic-4",
+    "nic_id": 8,
+    "bay": "cage-0",
+    "bay_id": 392,
+    "optic": 12,
+    "ports": [
+      {
+        "port": "scaleout-nic-4-port-0",
+        "id": 395,
+        "cable_id": 7,
+        "lane": 0
+      },
+      {
+        "port": "scaleout-nic-4-port-1",
+        "id": 396,
+        "cable_id": 8,
+        "lane": 1
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-a-leaf-01",
+    "bay": "E1/1",
+    "bay_id": 1,
+    "optic": 3,
+    "ports": [
+      {
+        "port": "E1/1/1",
+        "id": 389,
+        "cable_id": 1,
+        "lane": 1
+      },
+      {
+        "port": "E1/1/2",
+        "id": 391,
+        "cable_id": 3,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-a-leaf-01",
+    "bay": "E1/2",
+    "bay_id": 2,
+    "optic": 9,
+    "ports": [
+      {
+        "port": "E1/2/1",
+        "id": 397,
+        "cable_id": 5,
+        "lane": 1
+      },
+      {
+        "port": "E1/2/2",
+        "id": 399,
+        "cable_id": 7,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-a-leaf-01",
+    "bay": "E1/33",
+    "bay_id": 33,
+    "optic": 13,
+    "ports": [
+      {
+        "port": "E1/33/1",
+        "id": 401,
+        "cable_id": 9,
+        "lane": 1
+      },
+      {
+        "port": "E1/33/2",
+        "id": 403,
+        "cable_id": 10,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-a-leaf-01",
+    "bay": "E1/49",
+    "bay_id": 49,
+    "optic": 15,
+    "ports": [
+      {
+        "port": "E1/49/1",
+        "id": 405,
+        "cable_id": 11,
+        "lane": 1
+      },
+      {
+        "port": "E1/49/2",
+        "id": 407,
+        "cable_id": 12,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-a-spine-01",
+    "bay": "E1/1",
+    "bay_id": 65,
+    "optic": 14,
+    "ports": [
+      {
+        "port": "E1/1/1",
+        "id": 402,
+        "cable_id": 9,
+        "lane": 1
+      },
+      {
+        "port": "E1/1/2",
+        "id": 404,
+        "cable_id": 10,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-a-spine-02",
+    "bay": "E1/1",
+    "bay_id": 129,
+    "optic": 16,
+    "ports": [
+      {
+        "port": "E1/1/1",
+        "id": 406,
+        "cable_id": 11,
+        "lane": 1
+      },
+      {
+        "port": "E1/1/2",
+        "id": 408,
+        "cable_id": 12,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-b-leaf-01",
+    "bay": "E1/1",
+    "bay_id": 193,
+    "optic": 5,
+    "ports": [
+      {
+        "port": "E1/1/1",
+        "id": 390,
+        "cable_id": 2,
+        "lane": 1
+      },
+      {
+        "port": "E1/1/2",
+        "id": 392,
+        "cable_id": 4,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-b-leaf-01",
+    "bay": "E1/2",
+    "bay_id": 194,
+    "optic": 11,
+    "ports": [
+      {
+        "port": "E1/2/1",
+        "id": 398,
+        "cable_id": 6,
+        "lane": 1
+      },
+      {
+        "port": "E1/2/2",
+        "id": 400,
+        "cable_id": 8,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-b-leaf-01",
+    "bay": "E1/33",
+    "bay_id": 225,
+    "optic": 17,
+    "ports": [
+      {
+        "port": "E1/33/1",
+        "id": 409,
+        "cable_id": 13,
+        "lane": 1
+      },
+      {
+        "port": "E1/33/2",
+        "id": 411,
+        "cable_id": 14,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-b-leaf-01",
+    "bay": "E1/49",
+    "bay_id": 241,
+    "optic": 19,
+    "ports": [
+      {
+        "port": "E1/49/1",
+        "id": 413,
+        "cable_id": 15,
+        "lane": 1
+      },
+      {
+        "port": "E1/49/2",
+        "id": 415,
+        "cable_id": 16,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-b-spine-01",
+    "bay": "E1/1",
+    "bay_id": 257,
+    "optic": 18,
+    "ports": [
+      {
+        "port": "E1/1/1",
+        "id": 410,
+        "cable_id": 13,
+        "lane": 1
+      },
+      {
+        "port": "E1/1/2",
+        "id": 412,
+        "cable_id": 14,
+        "lane": 2
+      }
+    ]
+  },
+  {
+    "device": "scaleout-plane-b-spine-02",
+    "bay": "E1/1",
+    "bay_id": 321,
+    "optic": 20,
+    "ports": [
+      {
+        "port": "E1/1/1",
+        "id": 414,
+        "cable_id": 15,
+        "lane": 1
+      },
+      {
+        "port": "E1/1/2",
+        "id": 416,
+        "cable_id": 16,
+        "lane": 2
+      }
+    ]
+  }
+]
